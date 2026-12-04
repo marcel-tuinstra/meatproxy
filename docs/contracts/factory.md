@@ -1,6 +1,6 @@
 # Meatproxy factory contract
 
-**Name:** `meatproxy-factory` · **Current version:** 6 · **Owner:** this repository
+**Name:** `meatproxy-factory` · **Current version:** 7 · **Owner:** this repository
 
 A Dark Software Factory is a project folder with a `factory/` folder in it. Its CEO agent
 keeps the factory's state there in plain files. Meatproxy reads those files, shows them, and
@@ -22,6 +22,7 @@ feature on only when the factory declares a version that has it.
 | 4 | 2026-11-16 | Wake-up sources in `contract.yml`: the factory's Sentry project and Tracker project. Meatproxy wakes the CEO for a new or returning error and for a story that changed (D61). |
 | 5 | 2026-11-24 | To-dos (`kind: todo`, with `## How`) for what only you can do, and decisions you start yourself (`from: you`): your release of finished work. Everything the CEO needs from you is an open decision; the briefing never asks in prose alone (D81). |
 | 6 | 2026-11-24 | To-dos for the Server room's DevOps agent (`for: devops`): work on shared infrastructure goes there through Meatproxy, never to a named agent or tool (D86). |
+| 7 | 2026-12-04 | Screenshots on a workstream: `screenshots:` in its front matter, files under `factory/` that Meatproxy shows as thumbnails in the opened workstream and counts on its Work tab row. The CEO writes the list; Meatproxy only reads. |
 
 A factory without `contract.yml` is treated as version 1. A factory that declares a newer
 version than this Meatproxy knows is still read with what this version knows, and the app
@@ -170,6 +171,7 @@ release: null
 opened: 2026-11-12
 updated: 2026-11-15
 decisions: [D-0007]
+screenshots: [screenshots/W-002/board.png, screenshots/W-002/phone.png]   # v7, optional
 ---
 
 ## Goal
@@ -182,6 +184,23 @@ decisions: [D-0007]
 
 Required: `id`, `title`, `phase`. A log line `<from> → <to>: reason` (or `->`) with `<to>`
 earlier than `<from>` is a step back, shown with ↩. `dropped` is final.
+
+### Screenshots (v7)
+
+`screenshots:` lists what visual work looks like, so you can see it without running anything. Each
+path is relative to the `factory/` folder, and the files live there, in the factory's state folder
+(not in the code repository). The CEO writes the list; Meatproxy only reads it and never writes,
+copies or captures an image. Where the images come from (an agent with a browser or simulator, or
+you by hand) is the factory's playbook, not this contract.
+
+- A file counts when its extension is `.png`, `.jpg`, `.jpeg` or `.webp` (any case) and it is a
+  file inside `factory/` after resolving the path. An absolute path, a `..` that leaves
+  `factory/` and a symlink that points outside it are ignored.
+- At most 6 count, in the order listed.
+- A missing or unreadable file is skipped quietly. The Work tab row shows "3 screenshots" for what
+  can be read, the opened workstream shows them as thumbnails, and a click shows one larger. With
+  none readable, neither shows.
+- A factory below v7 is read as before: the field is ignored there.
 
 ## Briefings: `briefings/YYYY-MM-DD.md`
 

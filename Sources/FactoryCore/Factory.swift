@@ -9,7 +9,7 @@ import Foundation
 public enum FactoryContract {
     public static let name = "meatproxy-factory"
     /// the newest version this Meatproxy knows
-    public static let current = 6
+    public static let current = 7
     /// the first version with ideas (factory/ideas/)
     public static let ideas = 2
     /// the first version with your mandate (factory/mandate.yml), written by Meatproxy
@@ -20,6 +20,8 @@ public enum FactoryContract {
     public static let todos = 5
     /// the first version with to-dos for the Server room's DevOps agent (`for: devops`), D86
     public static let devopsTodos = 6
+    /// the first version with screenshots on a workstream (`screenshots:` in its front matter)
+    public static let screenshots = 7
 }
 
 /// Where a factory's bugs and stories come from (contract v4, D61): its Sentry project and its Tracker project. Meatproxy
@@ -57,6 +59,13 @@ public struct Factory: Sendable, Hashable {
     /// where its bugs and stories come from (contract.yml, v4)
     public var sources = FactorySources()
     public var takesSources: Bool { contractVersion >= FactoryContract.sources }
+    public var takesScreenshots: Bool { contractVersion >= FactoryContract.screenshots }
+    /// the `factory/` folder, where a workstream's screenshots live
+    public var factoryFolder: URL { URL(fileURLWithPath: root).appendingPathComponent("factory", isDirectory: true) }
+    /// the readable screenshots of a workstream: none for a factory below v7
+    public func screenshots(of w: Workstream) -> [URL] {
+        takesScreenshots ? ScreenshotResolver.resolve(w.screenshots, factoryFolder: factoryFolder) : []
+    }
     /// it declares a contract this Meatproxy does not know yet
     public var newerContract: Bool { contractVersion > FactoryContract.current }
     /// files that could not be read, by name, so the HUD can say so instead of hiding them
@@ -143,13 +152,15 @@ public struct Workstream: Identifiable, Sendable, Hashable {
     public var opened: String?
     public var updated: String?
     public var decisions: [String]
+    /// paths relative to `factory/` (contract v7); see `ScreenshotResolver`
+    public var screenshots: [String]
     public var log: [WorkLogEntry]
 
     public init(id: String, title: String, type: String = "feature", phase: WorkPhase, source: String? = nil, branch: String? = nil,
                 pr: String? = nil, release: String? = nil, opened: String? = nil, updated: String? = nil, decisions: [String] = [],
-                log: [WorkLogEntry] = []) {
+                screenshots: [String] = [], log: [WorkLogEntry] = []) {
         self.id = id; self.title = title; self.type = type; self.phase = phase; self.source = source; self.branch = branch
-        self.pr = pr; self.release = release; self.opened = opened; self.updated = updated; self.decisions = decisions; self.log = log
+        self.pr = pr; self.release = release; self.opened = opened; self.updated = updated; self.decisions = decisions; self.screenshots = screenshots; self.log = log
     }
 
     public var backSteps: [WorkLogEntry] { log.filter(\.isBack) }
@@ -556,7 +567,7 @@ public enum FactoryText {
         return Workstream(id: id, title: title, type: optional(fm["type"]) ?? "feature", phase: phase, source: optional(fm["source"]),
                           branch: optional(fm["branch"]), pr: optional(fm["pr"]), release: optional(fm["release"]),
                           opened: optional(fm["opened"]), updated: optional(fm["updated"]), decisions: list(fm["decisions"]),
-                          log: log(sections(body)["log"]))
+                          screenshots: list(fm["screenshots"]), log: log(sections(body)["log"]))
     }
 
     /// "- 2026-11-17 test → build: tester found …" (also "->") and "- 2026-11-16 plan: proposed …".
