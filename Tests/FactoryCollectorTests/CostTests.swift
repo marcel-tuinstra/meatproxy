@@ -50,6 +50,9 @@ import FactoryCore
         let short = TokenUsage(input: 200_000)
         #expect(abs(ApiPrices.cost(model: "gpt-6.1-sol", short)! - 0.4) < 1e-9)
         #expect(abs(ApiPrices.cost(model: "gpt-6.1-sol", short, prompt: 300_000)! - 0.8) < 1e-9)
+        // GPT-6.2 Sol is priced like 6.1 Sol, GPT-6.1 Terra at half
+        #expect(abs(ApiPrices.cost(model: "gpt-6.2-sol", short, prompt: 300_000)! - 0.8) < 1e-9)
+        #expect(abs(ApiPrices.cost(model: "gpt-6.1-terra", TokenUsage(input: 1_000_000, output: 1_000_000))! - 6) < 1e-9)
         // Haiku 5.5 above 100K
         #expect(abs(ApiPrices.cost(model: "claude-haiku-5-5", TokenUsage(input: 150_000))! - 0.075) < 1e-9)
     }

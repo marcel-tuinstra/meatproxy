@@ -70,6 +70,9 @@ public enum ApiPrices {
         // OpenAI (Codex): a cache write lasts 30 min or 12 h; long context above 272K input tokens
         ("gpt-6.1-sol", Price(base: Rate(2, 10, read: 0.10, writeShort: 2.50, writeLong: 5), longAbove: 272_000,
                               long: Rate(4, 15, read: 0.20, writeShort: 5, writeLong: 10))),
+        // GPT-6.2 Sol (checked on OpenAI's pricing page, 4 Dec 2026): the same as 6.1 Sol
+        ("gpt-6.2-sol", Price(base: Rate(2, 10, read: 0.10, writeShort: 2.50, writeLong: 5), longAbove: 272_000,
+                              long: Rate(4, 15, read: 0.20, writeShort: 5, writeLong: 10))),
         // GPT-6.1 Terra (26 Oct 2026; checked 4 Dec 2026): half of Sol, long context above 272K at 2 and 7.50
         ("gpt-6.1-terra", Price(base: Rate(1, 5, read: 0.05, writeShort: 1.25, writeLong: 2.50), longAbove: 272_000,
                                 long: Rate(2, 7.50, read: 0.10, writeShort: 2.50, writeLong: 5))),
