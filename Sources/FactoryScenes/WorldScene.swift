@@ -99,19 +99,23 @@ public class WorldScene: SKScene {
     func fly(center: CGPoint, scale: CGFloat, duration: TimeInterval = 0.7, completion: (() -> Void)? = nil) {
         framed = (center, scale)
         cam.removeAllActions()
+        camFlightSeq += 1
+        let seq = camFlightSeq
         // a view that draws no frames (paused, hidden, its display asleep) runs no actions: jump there, so what waits on the flight still happens
         guard animationsEnabled, view.map({ $0.drawsFrames }) ?? true else { cam.position = center; cam.setScale(scale); completion?(); return }
         let m = SKAction.move(to: center, duration: duration); m.timingMode = .easeInEaseOut
         let s = SKAction.scale(to: scale, duration: duration); s.timingMode = .easeInEaseOut
-        camFlightSeq += 1
-        let seq = camFlightSeq
-        cam.run(.sequence([.group([m, s]), .run { completion?() }]), withKey: Self.flightKey)
+        var completed = false
+        cam.run(.sequence([.group([m, s]), .run { completed = true; completion?() }]), withKey: Self.flightKey)
         // frames can stop without the view knowing (a sleeping display, a covered window, a stalled fade): a flight
         // still lands, so what waits on it (a floor, a level, the HUD) never waits on a frame that does not come
         DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.35) { [weak self] in
-            guard let self, self.camFlightSeq == seq, self.cam.action(forKey: Self.flightKey) != nil else { return }
-            self.cam.removeAction(forKey: Self.flightKey)
-            self.cam.position = center; self.cam.setScale(scale)
+            guard let self, self.camFlightSeq == seq, !completed else { return }
+            if self.cam.action(forKey: Self.flightKey) != nil {
+                self.cam.removeAction(forKey: Self.flightKey)
+                self.cam.position = center; self.cam.setScale(scale)
+            }
+            completed = true
             completion?()
         }
     }
