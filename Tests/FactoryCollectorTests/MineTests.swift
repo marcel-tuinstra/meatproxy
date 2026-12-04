@@ -82,6 +82,70 @@ struct MineTests {
         #expect(index.maxProposals == 3 && index.day == "2026-12-06")
     }
 
+    /// A session where the agent got stuck: the same build failing again and again, an edit that missed, you stopping
+    /// it, its context compacted, and a long stretch without you.
+    @Test func theDigestShowsWhereAnAgentGotStuck() throws {
+        let now = at("2026-12-06T22:00:00+01:00")
+        let (home, root) = try home(now: now)
+        let iso = ISO8601DateFormatter()
+        func t(_ min: Double) -> String { iso.string(from: now.addingTimeInterval(-7200 + min * 60)) }
+        var lines = [json(["type": "user", "cwd": root, "timestamp": t(0), "message": ["content": "Fix the build"]])]
+        for k in 0..<4 {
+            lines.append(json(["type": "assistant", "cwd": root, "timestamp": t(Double(k) * 10 + 1), "message": ["content": [
+                ["type": "tool_use", "id": "b\(k)", "name": "Bash", "input": ["command": "swift build -c release 2>&1 | tail"]]]]]))
+            lines.append(json(["type": "user", "cwd": root, "timestamp": t(Double(k) * 10 + 2), "message": ["content": [
+                ["type": "tool_result", "tool_use_id": "b\(k)", "is_error": true, "content": "error: cannot find 'Foo' in scope"]]]]))
+        }
+        lines.append(json(["type": "assistant", "cwd": root, "timestamp": t(45), "message": ["content": [
+            ["type": "tool_use", "id": "e1", "name": "Edit", "input": ["file_path": root + "/Sources/App.swift", "old_string": "x", "new_string": "y"]]]]]))
+        lines.append(json(["type": "user", "cwd": root, "timestamp": t(46), "message": ["content": [
+            ["type": "tool_result", "tool_use_id": "e1", "is_error": true, "content": "String to replace not found in file."]]]]))
+        lines.append(json(["type": "assistant", "cwd": root, "timestamp": t(50), "message": ["content": [
+            ["type": "tool_use", "id": "r1", "name": "Read", "input": ["file_path": root + "/Sources/App.swift"]]]]]))
+        lines.append(json(["type": "user", "cwd": root, "timestamp": t(51), "message": ["content": [["type": "tool_result", "tool_use_id": "r1", "content": "ok"]]]]))
+        lines.append(json(["type": "user", "cwd": root, "timestamp": t(52), "isCompactSummary": true, "message": ["content": "This session is being continued…"]]))
+        lines.append(json(["type": "user", "cwd": root, "timestamp": t(53), "message": ["content": [["type": "text", "text": "[Request interrupted by user]"]]]]))
+        lines.append(json(["type": "user", "cwd": root, "timestamp": t(54), "message": ["content": "Stop, you are going in circles"]]))
+        let dir = home.appendingPathComponent(".claude/projects/-pebble")
+        try lines.joined(separator: "\n").write(to: dir.appendingPathComponent("stuck.jsonl"), atomically: true, encoding: .utf8)
+        let (text, _) = MineDigest.build(roots: [root], exclude: [], home: home, since: now.addingTimeInterval(-7 * 86_400), now: now,
+                                         ledger: MineLedger(), maxProposals: 3, calendar: cal)
+        let block = try #require(text.components(separatedBy: "\n### ").first { $0.contains("Fix the build") })
+        let f = try #require(block.split(separator: "\n").first { $0.hasPrefix("friction: ") })
+        #expect(f.contains("6 tool calls, 5 failed (Bash 4, Edit 1)"))
+        #expect(f.contains("failed again and again: Bash `swift build -c release 2>&1 | tail` 4×"))
+        #expect(f.contains("you interrupted it 1×"))
+        #expect(f.contains("context compacted 1×"))
+        // its working time: the 13 minutes between two calls count as at most 10
+        #expect(f.contains("longest stretch of work without you: 48 min, 6 tool calls"))
+        // a session that went smoothly has no friction line
+        let smooth = try #require(text.components(separatedBy: "\n### ").first { $0.contains("Never push without") })
+        #expect(!smooth.contains("friction: "))
+    }
+
+    @Test func aLongSummaryIsCutAtASentence() {
+        #expect(MineRoom.clip("Short.", 10) == "Short.")
+        #expect(MineRoom.clip("One two three. Four five six seven", 25) == "One two three.")
+        #expect(MineRoom.clip("One two three four five six seven", 20) == "One two three four…")
+    }
+
+    /// A session left open for days is not days of work: a long quiet gap does not count.
+    @Test func aSessionLeftOpenIsNoLongStretch() {
+        let t0 = at("2026-12-01T10:00:00+01:00")
+        var f = MineDigest.Friction()
+        f.prompt(at: t0)
+        f.call("a", name: "Bash", input: ["command": "ls"], at: t0.addingTimeInterval(60))
+        f.result("a", error: false, at: t0.addingTimeInterval(3 * 86_400))
+        f.prompt(at: t0.addingTimeInterval(3 * 86_400 + 60))
+        #expect(f.longest.seconds == 60 + 600)
+        #expect(f.line() == nil)
+    }
+
+    @Test func aDigLooksForFrictionToo() {
+        let p = MineRoom.prompt(day: "2026-12-06", maxProposals: 3)
+        #expect(p.contains("friction") && p.contains("got stuck"))
+    }
+
     @Test func theDigestStopsAtItsSize() throws {
         let now = at("2026-12-06T22:00:00+01:00")
         let (home, root) = try home(now: now)

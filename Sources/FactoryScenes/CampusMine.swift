@@ -61,7 +61,7 @@ extension CampusScene {
                 }
             }
         }
-        if !mine.minerNodes.isEmpty { onEffect?("mine", "Miners at work", "The weekly dig reads your sessions for corrections you keep giving. What it finds waits for you at the assay office.") }
+        if !mine.minerNodes.isEmpty { onEffect?("mine", "Miners at work", "The weekly dig reads your sessions for corrections you keep giving and places where agents got stuck. What it finds waits for you at the assay office.") }
         // the plate over the office while proposals wait
         if let o = mine.tag, let c = m.clerk {
             let t = SKSpriteNode(texture: SKTexture(cgImage: o.image))
