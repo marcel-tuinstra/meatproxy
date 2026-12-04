@@ -310,7 +310,7 @@ public enum MineRoom {
         }
         ledger.digs.append(.init(at: now, sessions: index?.sessions.count ?? 0, proposals: h.written.count, costUSD: h.costUSD,
                                  note: h.refused.isEmpty ? nil : "refused: " + h.refused.joined(separator: "; "),
-                                 summary: h.summary.isEmpty ? nil : String(h.summary.prefix(400))))
+                                 summary: h.summary.isEmpty ? nil : clip(h.summary, 700)))
         ledger.digs = Array(ledger.digs.suffix(52))
         try? ledger.save(folder)
         return h
@@ -336,6 +336,14 @@ public enum MineRoom {
             return "it was proposed before"
         }
         return nil
+    }
+
+    /// At most `n` characters, cut after a sentence or a word (with … when cut).
+    static func clip(_ s: String, _ n: Int) -> String {
+        guard s.count > n else { return s }
+        let head = String(s.prefix(n))
+        if let r = head.range(of: ". ", options: .backwards), head.distance(from: head.startIndex, to: r.lowerBound) > n / 2 { return String(head[..<r.lowerBound]) + "." }
+        return (head.range(of: " ", options: .backwards).map { String(head[..<$0.lowerBound]) } ?? head) + "…"
     }
 
     static func norm(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }

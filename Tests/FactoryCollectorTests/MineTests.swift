@@ -116,10 +116,29 @@ struct MineTests {
         #expect(f.contains("failed again and again: Bash `swift build -c release 2>&1 | tail` 4×"))
         #expect(f.contains("you interrupted it 1×"))
         #expect(f.contains("context compacted 1×"))
-        #expect(f.contains("longest stretch without you: 51 min, 6 tool calls"))
+        // its working time: the 13 minutes between two calls count as at most 10
+        #expect(f.contains("longest stretch of work without you: 48 min, 6 tool calls"))
         // a session that went smoothly has no friction line
         let smooth = try #require(text.components(separatedBy: "\n### ").first { $0.contains("Never push without") })
         #expect(!smooth.contains("friction: "))
+    }
+
+    @Test func aLongSummaryIsCutAtASentence() {
+        #expect(MineRoom.clip("Short.", 10) == "Short.")
+        #expect(MineRoom.clip("One two three. Four five six seven", 25) == "One two three.")
+        #expect(MineRoom.clip("One two three four five six seven", 20) == "One two three four…")
+    }
+
+    /// A session left open for days is not days of work: a long quiet gap does not count.
+    @Test func aSessionLeftOpenIsNoLongStretch() {
+        let t0 = at("2026-12-01T10:00:00+01:00")
+        var f = MineDigest.Friction()
+        f.prompt(at: t0)
+        f.call("a", name: "Bash", input: ["command": "ls"], at: t0.addingTimeInterval(60))
+        f.result("a", error: false, at: t0.addingTimeInterval(3 * 86_400))
+        f.prompt(at: t0.addingTimeInterval(3 * 86_400 + 60))
+        #expect(f.longest.seconds == 60 + 600)
+        #expect(f.line() == nil)
     }
 
     @Test func aDigLooksForFrictionToo() {
