@@ -10,6 +10,7 @@ public final class CostLedger: @unchecked Sendable {
         public var usd: Double = 0
         public var tokens: Int = 0
         public var unpricedTokens: Int = 0
+        mutating func add(_ o: Day) { usd += o.usd; tokens += o.tokens; unpricedTokens += o.unpricedTokens }
     }
 
     struct FileState: Codable {
@@ -24,10 +25,12 @@ public final class CostLedger: @unchecked Sendable {
         /// Claude: one API message is written as several lines with the same id and usage; count it once
         var lastID: String?
         var days: [String: Day] = [:]
+        /// day → model → sums (W-001). Nil in a store from before: such a file is read again from its start, once
+        var modelDays: [String: [String: Day]]? = [:]
     }
 
     static let keepDays = 35
-    static let version = 1
+    static let version = 2
 
     private let home: URL
     private let store: URL?
@@ -39,7 +42,7 @@ public final class CostLedger: @unchecked Sendable {
         self.home = home
         self.store = store
         if let store, let data = try? Data(contentsOf: store),
-           let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.version == Self.version {
+           let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.version <= Self.version {
             files = saved.files
         }
     }
@@ -60,12 +63,18 @@ public final class CostLedger: @unchecked Sendable {
         lock.lock(); let known = files; lock.unlock()
         for (url, codex) in list {
             var st = known[url.path] ?? FileState(codex: codex)
+            // a store from before per-model sums (version 1): the file is still there, so read it again from the start
+            // and the per-model sums and the per-day totals agree. Nothing is lost that this pass would not drop too.
+            if st.modelDays == nil { st = FileState(codex: codex) }
             read(url, into: &st)
             next[url.path] = st
         }
         // forget days (and files) older than the window
         let oldest = Self.dayKey(now.addingTimeInterval(-Double(Self.keepDays) * 86_400))
-        for (k, st) in next { next[k]?.days = st.days.filter { $0.key >= oldest } }
+        for (k, st) in next {
+            next[k]?.days = st.days.filter { $0.key >= oldest }
+            next[k]?.modelDays = st.modelDays?.filter { $0.key >= oldest }
+        }
         lock.lock(); files = next; lock.unlock()
         save()
     }
@@ -148,18 +157,11 @@ public final class CostLedger: @unchecked Sendable {
 
     /// `prompt`: the request's whole prompt when `u` is only part of it (Codex), for the long-context rate
     private func add(_ u: TokenUsage, model: String, prompt: Int? = nil, at: Any?, _ st: inout FileState) {
-        if let usd = ApiPrices.cost(model: model, u, prompt: prompt) { record(usd, tokens: u.total, at: at, &st) }
-        else {
-            let k = Self.dayKey(Self.date(at) ?? Date())
-            st.days[k, default: Day()].unpricedTokens += u.total
-            st.days[k, default: Day()].tokens += u.total
-        }
-    }
-
-    private func record(_ usd: Double, tokens: Int, at: Any?, _ st: inout FileState) {
         let k = Self.dayKey(Self.date(at) ?? Date())
-        st.days[k, default: Day()].usd += usd
-        st.days[k, default: Day()].tokens += tokens
+        var d = Day(tokens: u.total)
+        if let usd = ApiPrices.cost(model: model, u, prompt: prompt) { d.usd = usd } else { d.unpricedTokens = u.total }
+        st.days[k, default: Day()].add(d)
+        st.modelDays?[k, default: [:]][ApiPrices.modelKey(model), default: Day()].add(d)
     }
 
     // MARK: answers
@@ -182,6 +184,31 @@ public final class CostLedger: @unchecked Sendable {
             out[root] = c
         }
         return out
+    }
+
+    /// Everything every session cost, per model: today, in the last 7 days and the last 30. Counts all sessions, also
+    /// those of folders no floor shows.
+    public func overview(now: Date = Date()) -> CostOverview {
+        lock.lock(); let snapshot = files; lock.unlock()
+        let today = Self.dayKey(now), week = Self.dayKey(now.addingTimeInterval(-6 * 86_400)), month = Self.dayKey(now.addingTimeInterval(-29 * 86_400))
+        var o = CostOverview()
+        var weekModels: [String: Day] = [:], monthModels: [String: Day] = [:]
+        for st in snapshot.values {
+            for (k, models) in st.modelDays ?? [:] where k >= month {
+                for (m, d) in models {
+                    monthModels[m, default: Day()].add(d); o.month += d.usd; o.unpricedMonth += d.unpricedTokens
+                    if k >= week { weekModels[m, default: Day()].add(d); o.week += d.usd; o.unpricedWeek += d.unpricedTokens }
+                    if k == today { o.today += d.usd }
+                }
+            }
+        }
+        o.weekModels = Self.rows(weekModels); o.monthModels = Self.rows(monthModels)
+        return o
+    }
+
+    private static func rows(_ m: [String: Day]) -> [ModelCost] {
+        m.map { ModelCost(name: ApiPrices.displayName($0.key), usd: $0.value.usd, tokens: $0.value.tokens, unpricedTokens: $0.value.unpricedTokens) }
+            .sorted { $0.usd != $1.usd ? $0.usd > $1.usd : ($0.tokens != $1.tokens ? $0.tokens > $1.tokens : $0.name < $1.name) }
     }
 
     // MARK: files

@@ -20,6 +20,9 @@ final class AppModel: ObservableObject {
     /// window shots: what the search starts with
     var paletteSeed = ""
     @Published var commandsOpen = false
+    /// W-001: the cost panel under the meter in the top bar, and what it shows (all work, per model, at list price)
+    @Published var costOpen = false
+    @Published var costOverview = CostOverview()
     /// a panel of the HUD is open over the world: plain keys (N, Esc) belong to it, not to the world
     /// a workstream's screenshot shown larger over the window (W-002)
     @Published var screenshotShown: URL?
@@ -325,6 +328,7 @@ final class AppModel: ObservableObject {
                 let seed = Double(w.buildings[b].projects[p].name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 97)
                 w.buildings[b].projects[p].cost = ProjectCost(today: seed / 9, week: seed * 0.8, month: seed * 3.1)
             } }
+            costOverview = Self.demoOverview
             // the project settings shape the demo campus as they shape the real one: the Chats floor, pinned projects
             if !projectSettings.showChats { for b in w.buildings.indices { w.buildings[b].projects.removeAll(where: \.isChat) } }
             WorldBuilder.pin(projectSettings.pinnedRoots, to: &w)
@@ -403,12 +407,26 @@ final class AppModel: ObservableObject {
     }
 
     /// Reads what the session files added since the last pass and prices it (D61); the next refresh shows it.
+    /// made-up costs for the demo campus (W-001)
+    private static let demoOverview: CostOverview = {
+        var o = CostOverview()
+        o.today = 18.4; o.week = 126.5; o.month = 412.9; o.unpricedWeek = 12_000; o.unpricedMonth = 40_000
+        o.weekModels = [ModelCost(name: "Opus 5.5", usd: 84.2, tokens: 61_000_000), ModelCost(name: "GPT-6.1 Sol", usd: 27.9, tokens: 22_000_000),
+                        ModelCost(name: "Sonnet 5.5", usd: 12.1, tokens: 18_000_000), ModelCost(name: "Haiku 5.5", usd: 2.3, tokens: 9_000_000),
+                        ModelCost(name: "demo-unpriced", usd: 0, tokens: 12_000, unpricedTokens: 12_000)]
+        o.monthModels = [ModelCost(name: "Opus 5.5", usd: 270.4, tokens: 190_000_000), ModelCost(name: "GPT-6.1 Sol", usd: 93.6, tokens: 70_000_000),
+                         ModelCost(name: "Sonnet 5.5", usd: 38.2, tokens: 52_000_000), ModelCost(name: "Haiku 5.5", usd: 10.7, tokens: 30_000_000),
+                         ModelCost(name: "demo-unpriced", usd: 0, tokens: 40_000, unpricedTokens: 40_000)]
+        return o
+    }()
+
     private func updateCosts() {
         guard let collector, !costing else { return }
         costing = true
         costQueue.async {
             collector.costs.update()
-            DispatchQueue.main.async { self.costing = false }
+            let overview = collector.costs.overview()
+            DispatchQueue.main.async { self.costing = false; self.costOverview = overview }
         }
     }
 
