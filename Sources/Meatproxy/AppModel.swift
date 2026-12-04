@@ -23,9 +23,11 @@ final class AppModel: ObservableObject {
     /// W-001: the cost panel under the meter in the top bar, and what it shows (all work, per model, at list price)
     @Published var costOpen = false
     @Published var costOverview = CostOverview()
+    /// the first pass of the cost ledger is done: until then the overview is what was saved (or nothing yet), never $0
+    @Published var costCounted = false
     /// a panel of the HUD is open over the world: plain keys (N, Esc) belong to it, not to the world
     /// a workstream's screenshot shown larger over the window (W-002)
-    @Published var screenshotShown: URL?
+    @Published var screenshotShown: ShownScreenshot?
     var overlayOpen: Bool { paletteOpen || commandsOpen || factoryPickerOpen || screenshotShown != nil }
     /// the walk's last quest (D1): which project gets a CEO
     @Published var factoryPickerOpen = false
@@ -333,7 +335,7 @@ final class AppModel: ObservableObject {
                 let seed = Double(w.buildings[b].projects[p].name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 97)
                 w.buildings[b].projects[p].cost = ProjectCost(today: seed / 9, week: seed * 0.8, month: seed * 3.1)
             } }
-            costOverview = Self.demoOverview
+            costOverview = Self.demoOverview; costCounted = true
             // the project settings shape the demo campus as they shape the real one: the Chats floor, pinned projects
             if !projectSettings.showChats { for b in w.buildings.indices { w.buildings[b].projects.removeAll(where: \.isChat) } }
             WorldBuilder.pin(projectSettings.pinnedRoots, to: &w)
@@ -429,10 +431,16 @@ final class AppModel: ObservableObject {
     private func updateCosts() {
         guard let collector, !costing else { return }
         costing = true
+        let first = !costCounted
         costQueue.async {
+            // the first pass can read weeks of session files: what was saved shows meanwhile
+            if first {
+                let saved = collector.costs.overview()
+                if saved.month > 0 || !saved.monthModels.isEmpty { DispatchQueue.main.async { self.costOverview = saved } }
+            }
             collector.costs.update()
             let overview = collector.costs.overview()
-            DispatchQueue.main.async { self.costing = false; self.costOverview = overview }
+            DispatchQueue.main.async { self.costing = false; self.costOverview = overview; self.costCounted = true }
         }
     }
 

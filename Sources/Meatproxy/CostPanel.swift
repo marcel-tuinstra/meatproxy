@@ -2,189 +2,209 @@ import SwiftUI
 import AppKit
 import FactoryCore
 
-// W-001: what all agent work cost at API list price (D61), in the top bar. Blocky and game-like (D32, D80): boxes only,
-// a hover on the meter, a short drop-down, Esc closes it. An estimate, not an invoice.
+// W-001: what all agent work cost at API list price (D61). The button sits in the toolbar like every other tool, and its
+// panel is a side panel like Needs you and the Inspector: the same frame, head, wells, segments and meter (Spel+, D80).
+// An estimate, not an invoice; while the first count runs it says so instead of showing $0.
 
-/// A plain box: a flat face, a 2 pt edge and a hard plinth under it. No rounded shapes.
-private struct BoxFrame: ViewModifier {
-    var fill: Color = .panel
-    var edge: Color = .divider
-    func body(content: Content) -> some View {
-        content
-            .background(fill)
-            .overlay(Rectangle().strokeBorder(edge, lineWidth: 2))
-            .background(Rectangle().fill(Color.plinth).offset(y: 4))
-    }
-}
-
-/// The meter in the top bar: this week's total at list price. A click drops the detail panel down under it.
-struct CostMeter: View {
+/// "$2,830 · 7 days" in the toolbar; a click opens the panel under the bar.
+struct CostButton: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hover = false
+    /// a narrow window: the dollars without "7 days"
+    var compact = false
 
     var body: some View {
+        let counting = !model.costCounted && model.costOverview.week == 0
         let week = ProjectCost.format(model.costOverview.week)
-        Button { model.costOpen.toggle() } label: { label(week) }
-            .buttonStyle(.plain)
-            .onHover { hover = $0 }
-            .help("What all work cost this week at API list price (\(ApiPrices.asOf)). An estimate, not an invoice.")
-            .accessibilityLabel("Cost this week, \(week), at API list price")
-            .accessibilityHint("Shows the cost per model")
-            .overlay(alignment: .topTrailing) { if model.costOpen { dropDown } }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hover)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.costOpen)
-    }
-
-    private func label(_ week: String) -> some View {
-        HStack(spacing: 8) {
-            PixelIcon("pulse", color: hover || model.costOpen ? .inkText : .muted)
-            Text(week).font(.s15b.monospacedDigit()).foregroundStyle(Color.inkText)
-            Text("7 d").font(.spel(11, weight: .semibold)).foregroundStyle(Color.muted)
+        Button { model.costOpen.toggle() } label: {
+            HStack(spacing: 7) {
+                PixelIcon("coin", color: model.costOpen ? .onSignal : .muted)
+                Text(counting ? "Counting…" : week).font(.s13b.monospacedDigit())
+                if !counting && !compact { Text("7 days").font(.s12).foregroundStyle(model.costOpen ? Color.onSignal.opacity(0.7) : Color.muted) }
+            }
+            .padding(.leading, 9).padding(.trailing, 10).frame(height: 34)
         }
-        .padding(.horizontal, 12).frame(height: Shell.bar)
-        .modifier(BoxFrame(fill: hover || model.costOpen ? .raised : .panel, edge: hover || model.costOpen ? .inputEdge : .divider))
-        .contentShape(Rectangle())
-    }
-
-    private var dropDown: some View {
-        CostPanel()
-            .fixedSize(horizontal: false, vertical: true)
-            .offset(y: Shell.bar + 10)
-            .transition(.slide(from: .top, reduce: reduceMotion))
-            .zIndex(5)
+        .buttonStyle(ToolButtonStyle(on: model.costOpen))
+        .help("What all work cost in the last 7 days at API list price (\(ApiPrices.asOf)). An estimate, not an invoice.")
+        .accessibilityLabel(counting ? "Costs, still counting" : "Costs, \(week) in the last 7 days")
+        .accessibilityValue(model.costOpen ? "Open" : "")
     }
 }
 
-/// The drop-down: today, the week and the month, and a row per model with its cost and share.
+/// The panel when it is open, placed under the toolbar on the side panels' top line.
+struct CostDropDown: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            if model.costOpen {
+                CostPanel()
+                    .frame(width: Shell.side)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .offset(y: Shell.top - Shell.gutter)
+                    .transition(.slide(from: .top, reduce: reduceMotion))
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.costOpen)
+    }
+}
+
+/// Today, the last 7 and the last 30 days, and per model what it cost and its share.
 struct CostPanel: View {
     @EnvironmentObject private var model: AppModel
     @State private var month = false
 
     private var o: CostOverview { model.costOverview }
-    private var rows: [ModelCost] { month ? o.monthModels : o.weekModels }
-    private var total: Double { month ? o.month : o.week }
-    private var unpriced: Int { month ? o.unpricedMonth : o.unpricedWeek }
+    private var counting: Bool { !model.costCounted }
+    private var empty: Bool { o.month == 0 && o.monthModels.isEmpty }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            totals
-            periodSwitch
-            modelList
-            note
+        VStack(alignment: .leading, spacing: 16) {
+            head
+            if counting && empty {
+                countingNote
+            } else {
+                totals
+                perModel
+            }
+            Text("At API list prices of \(ApiPrices.asOf). An estimate, not an invoice.")
+                .font(.s12).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             // Esc closes it (the HUD's own Esc stands aside while it is open)
             Button("") { model.costOpen = false }.keyboardShortcut(.escape, modifiers: []).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
         }
-        .padding(16).frame(width: 340)
-        .modifier(BoxFrame())
-        .accessibilityElement(children: .contain).accessibilityLabel("Cost per model")
+        .spelPanel()
+        .accessibilityElement(children: .contain).accessibilityLabel("Costs")
         .accessibilityAddTraits(.isModal)
     }
 
-    private var header: some View {
-        HStack {
-            Text("Cost at list price").font(.s15b).foregroundStyle(Color.inkText)
+    private var head: some View {
+        HStack(spacing: 10) {
+            Socket(size: 36) { PixelIcon("coin", color: .inkText) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Costs").font(.s19).foregroundStyle(Color.inkText).accessibilityAddTraits(.isHeader)
+                Text("All agent work, every project").font(.s12).foregroundStyle(Color.muted)
+            }
             Spacer(minLength: 0)
-            Button { model.costOpen = false } label: { PixelIcon("close", color: .muted) }
-                .buttonStyle(.plain).help("Close (Esc)").accessibilityLabel("Close")
+            if counting && !empty { Tag("Updating", icon: "clock") }
+            CloseButton { model.costOpen = false }
         }
+    }
+
+    private var countingNote: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Tag("Counting", icon: "clock")
+            Text("Reading the sessions of the last 35 days. That takes a few minutes, once; after that only what is new.")
+                .font(.s13).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        .spelWell(pad: 12)
     }
 
     private var totals: some View {
         HStack(spacing: 8) {
             Total(title: "Today", value: o.today)
-            Total(title: "This week", value: o.week)
-            Total(title: "This month", value: o.month)
+            Total(title: "7 days", value: o.week)
+            Total(title: "30 days", value: o.month)
         }
     }
 
-    private var periodSwitch: some View {
-        HStack(spacing: 8) {
-            PeriodButton(title: "Week", on: !month) { month = false }
-            PeriodButton(title: "Month", on: month) { month = true }
-            Spacer(minLength: 0)
+    private var perModel: some View {
+        let rows = CostRows(month ? o.monthModels : o.weekModels, total: month ? o.month : o.week)
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHead("Per model") {
+                LiftedSegments(items: [.init(id: false, title: "7 days"), .init(id: true, title: "30 days")], selected: month, size: .s) { month = $0 }
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                if rows.priced.isEmpty && rows.unpriced.isEmpty {
+                    Text("No work in this period.").font(.s13).foregroundStyle(Color.muted)
+                }
+                ForEach(rows.priced, id: \.name) { m in
+                    Meter(label: m.name, value: "\(ProjectCost.format(m.usd)) · \(CostRows.percent(m.share(of: rows.total)))",
+                          fraction: m.share(of: rows.total), tint: .inkText)
+                }
+                if let other = rows.other {
+                    HStack {
+                        Text(other.label).font(.s13).foregroundStyle(Color.muted)
+                        Spacer(minLength: 6)
+                        Text(ProjectCost.format(other.usd)).font(.s13m.monospacedDigit()).foregroundStyle(Color.inkText)
+                    }
+                    .help(other.names)
+                    .accessibilityElement(children: .combine)
+                }
+                ForEach(rows.unpriced, id: \.name) { m in
+                    HStack(spacing: 8) {
+                        Text(m.name).font(.s13).foregroundStyle(Color.inkText).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 6)
+                        Tag("No price", tone: .warn)
+                    }
+                    .help("\(CostRows.tokens(m.unpricedTokens)) tokens of a model without a known price: not in these sums.")
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .spelWell(pad: 12)
+            if rows.unpricedTokens > 0 {
+                Text("\(CostRows.tokens(rows.unpricedTokens)) tokens of models without a known price are not counted.")
+                    .font(.s12).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+            }
         }
-    }
-
-    @ViewBuilder private var modelList: some View {
-        if rows.isEmpty {
-            Text("Nothing yet.").font(.s13).foregroundStyle(Color.muted)
-        } else {
-            VStack(spacing: 6) { ForEach(rows, id: \.name) { ModelRow(cost: $0, total: total) } }
-        }
-    }
-
-    @ViewBuilder private var note: some View {
-        if unpriced > 0 {
-            Text("\(unpriced.formatted()) tokens of models without a known price are not in these sums.")
-                .font(.s13).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
-        }
-        Text("An estimate at API list prices of \(ApiPrices.asOf), not an invoice.")
-            .font(.s13).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
     }
 }
 
+/// One total in a well: what it covers above, the dollars below.
 private struct Total: View {
     let title: String
     let value: Double
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.spel(11, weight: .semibold)).foregroundStyle(Color.muted).lineLimit(1)
-            Text(ProjectCost.format(value)).font(.s15b.monospacedDigit()).foregroundStyle(Color.inkText).lineLimit(1).minimumScaleFactor(0.7)
-        }
-        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(BoxFrame(fill: .well))
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct PeriodButton: View {
-    let title: String
-    let on: Bool
-    let action: () -> Void
-    @State private var hover = false
-    var body: some View {
-        Button(action: action) {
-            Text(title).font(.s13b).foregroundStyle(on ? Color.onSignal : Color.inkText)
-                .padding(.horizontal, 12).frame(height: 28)
-                .background(on ? Color.lit : (hover ? Color.raised : Color.surface))
-                .overlay(Rectangle().strokeBorder(on ? Color.litLedge : Color.border, lineWidth: 2))
-        }
-        .buttonStyle(.plain).onHover { hover = $0 }
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
-/// One model: its name, what it cost, its share, and a bar of that share.
-private struct ModelRow: View {
-    let cost: ModelCost
-    let total: Double
-    var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Text(cost.name).font(.s13).foregroundStyle(Color.inkText).lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 0)
-                Text(cost.isUnpriced ? "no price" : ProjectCost.format(cost.usd)).font(.s13m.monospacedDigit()).foregroundStyle(Color.inkText)
-                Text(cost.isUnpriced ? "" : share).font(.s13m.monospacedDigit()).foregroundStyle(Color.muted).frame(width: 44, alignment: .trailing)
-            }
-            Bar(fraction: cost.share(of: total))
+            Eyebrow(title)
+            Text(ProjectCost.format(value)).font(.s19.monospacedDigit()).foregroundStyle(Color.inkText).lineLimit(1).minimumScaleFactor(0.6)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .spelWell(pad: 10)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(cost.name), \(cost.isUnpriced ? "no known price" : ProjectCost.format(cost.usd) + ", " + share)")
     }
-    private var share: String { "\(Int((cost.share(of: total) * 100).rounded())) %" }
 }
 
-private struct Bar: View {
-    let fraction: Double
-    var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Rectangle().fill(Color.well)
-                Rectangle().fill(Color.working).frame(width: max(fraction > 0 ? 2 : 0, g.size.width * fraction))
-            }
+/// The model rows of a period: the ones worth a bar, the small ones together, and the ones without a price apart.
+struct CostRows {
+    var priced: [ModelCost] = []
+    var other: (label: String, usd: Double, names: String)?
+    var unpriced: [ModelCost] = []
+    var unpricedTokens = 0
+    let total: Double
+
+    /// below this share a model joins "Other models" (one is never alone there)
+    static let small = 0.01
+
+    init(_ models: [ModelCost], total: Double) {
+        self.total = total
+        let withPrice = models.filter { !$0.isUnpriced }
+        unpriced = models.filter(\.isUnpriced)
+        unpricedTokens = models.reduce(0) { $0 + $1.unpricedTokens }
+        let tiny = withPrice.filter { $0.share(of: total) < Self.small }
+        if tiny.count >= 2 {
+            priced = withPrice.filter { $0.share(of: total) >= Self.small }
+            other = ("Other models · \(tiny.count)", tiny.reduce(0) { $0 + $1.usd }, tiny.map(\.name).joined(separator: ", "))
+        } else {
+            priced = withPrice
         }
-        .frame(height: 6)
+    }
+
+    /// "99 %", and "<1 %" rather than a 0 for something that did cost
+    static func percent(_ f: Double) -> String {
+        if f > 0 && f < 0.01 { return "<1 %" }
+        return "\(Int((f * 100).rounded())) %"
+    }
+
+    /// 116,402,637 → "116.4M", in the app's English
+    static func tokens(_ n: Int) -> String {
+        let d = Double(n)
+        func one(_ v: Double, _ unit: String) -> String {
+            let s = String(format: "%.1f", locale: Locale(identifier: "en_US"), v)
+            return (s.hasSuffix(".0") ? String(s.dropLast(2)) : s) + unit
+        }
+        if d >= 1e9 { return one(d / 1e9, "B") }
+        if d >= 1e6 { return one(d / 1e6, "M") }
+        if d >= 1e3 { return one(d / 1e3, "K") }
+        return "\(n)"
     }
 }

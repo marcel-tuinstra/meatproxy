@@ -42,6 +42,8 @@ step is one of:
 The right-click menu is the Mac's own menu, in a window of its own: `context:x,y` opens it, but a window shot does not
 capture it.
 
+`SF_WINDOW_SHOT_SIZE="1100x700"` sets the window to that size first, to check the narrowest window.
+
 Two variables change what a shot captures:
 
 - `SF_WINDOW_SHOT_BURST="4@0.25"` takes four shots a quarter second apart.

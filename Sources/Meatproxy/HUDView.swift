@@ -61,7 +61,7 @@ struct HUDView: View {
                 }
             }
             if !model.settingsOpen && !loading, let shot = model.screenshotShown {
-                ScreenshotOverlay(url: shot).transition(.opacity)
+                ScreenshotOverlay(shown: shot).transition(.opacity)
             }
             // what the pointer is on in the world, beside the pointer (one tooltip style for everything, D54)
             if !model.settingsOpen && !loading, let t = model.hoverTitle {
@@ -131,8 +131,7 @@ struct HUDView: View {
             HStack(alignment: .top, spacing: Shell.gap) {
                 LocationPlate().padding(.leading, Shell.lightsInset).arrive(hudShown, from: .top, order: 0)
                 Spacer(minLength: 0)
-                CostMeter().arrive(hudShown, from: .top, order: 0)
-                Toolbar().arrive(hudShown, from: .top, order: 0)
+                Toolbar().layoutPriority(1).arrive(hudShown, from: .top, order: 0)
             }
             .frame(height: Shell.bar)
             .padding(.horizontal, Shell.gutter).padding(.top, Shell.gutter)
@@ -243,6 +242,8 @@ struct HUDView: View {
                 }
             }
             else if step == "settings" { model.settingsOpen = true }
+            // "costs": the cost panel open (W-001)
+            else if step == "costs" { model.openCosts() }
             else if step == "settings:projects" { model.settingsAtProjects = true; model.settingsOpen = true }
             // "settings:<general|sources|privacy|engine>": Settings on that tab (the same as settingspage:)
             else if step.hasPrefix("settings:"), ["general", "sources", "privacy", "engine"].contains(String(step.dropFirst(9))) {
@@ -416,17 +417,32 @@ private struct CrumbButton: View {
 private struct Toolbar: View {
     @EnvironmentObject private var model: AppModel
     var body: some View {
+        // a narrow window keeps every tool: their icons and keys, without the words (the help still names them)
+        ViewThatFits(in: .horizontal) {
+            tools(compact: false)
+            tools(compact: true)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: Shell.bar)
+        .spelFrame()
+        // the cost drop-down hangs under the bar, on the side panels' top line and at their width (W-001)
+        .overlay(alignment: .topTrailing) { CostDropDown() }
+        .accessibilityElement(children: .contain).accessibilityLabel("Tools")
+    }
+
+    private func tools(compact: Bool) -> some View {
         HStack(spacing: 8) {
-            ToolButton(icon: "search", title: "Search", key: "⌘K", help: "Search projects, people, questions and servers (⌘K)") { model.toggleSearch() }
-            ToolButton(icon: "layers", title: "Status", key: "⌘L", on: model.statusLayer,
+            CostButton(compact: compact)
+            ToolButton(icon: "search", title: "Search", key: "⌘K", compact: compact, help: "Search projects, people, questions and servers (⌘K)") { model.toggleSearch() }
+            ToolButton(icon: "layers", title: "Status", key: "⌘L", on: model.statusLayer, compact: compact,
                        help: model.statusLayer ? "Hide the Status layer (⌘L)" : "Show the Status layer: status pages and CI on the campus (⌘L)") {
                 model.setStatusLayer(!model.statusLayer)
             }
-            TerminalButton(center: model.terminals)
-            ToolButton(icon: "help", title: "Help", key: model.singleKeys ? "?" : nil, help: model.singleKeys ? "Every key, and the field guide (?)" : "Every key, and the field guide") {
+            TerminalButton(center: model.terminals, compact: compact)
+            ToolButton(icon: "help", title: "Help", key: model.singleKeys ? "?" : nil, compact: compact, help: model.singleKeys ? "Every key, and the field guide (?)" : "Every key, and the field guide") {
                 model.paletteOpen = false; model.commandsOpen.toggle()
             }
-            ToolButton(icon: "gear", title: "Settings", key: "⌘,", help: "Settings (⌘,)") { model.settingsOpen = true }
+            ToolButton(icon: "gear", title: "Settings", key: "⌘,", compact: compact, help: "Settings (⌘,)") { model.settingsOpen = true }
             // the worlds switch, only while Orbit is on (D53)
             if WorldController.orbitEnabled {
                 LiftedSegments(items: [.init(id: false, title: "Campus"), .init(id: true, title: "Orbit")], selected: model.selection.orbit) {
@@ -434,10 +450,7 @@ private struct Toolbar: View {
                 }
             }
         }
-        .padding(.horizontal, 8)
-        .frame(height: Shell.bar)
-        .spelFrame()
-        .accessibilityElement(children: .contain).accessibilityLabel("Tools")
+        .fixedSize()
     }
 }
 
@@ -445,13 +458,14 @@ private struct ToolButton: View {
     let icon: String, title: String, key: String?
     var on = false
     var badge: Int = 0
+    var compact = false
     let help: String
     let action: () -> Void
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
                 PixelIcon(icon, color: on ? .onSignal : .muted)
-                Text(title).font(.s13b)
+                if !compact { Text(title).font(.s13b) }
                 // a count of what is open there: neutral, inside the button (Tina: blue means working, nothing else)
                 if badge > 0 {
                     Text("\(badge)").font(.spel(11, weight: .heavy).monospacedDigit())
@@ -473,7 +487,7 @@ private struct ToolButton: View {
 }
 
 /// A toolbar button: 34 high, radius 10; lit white when its thing is on.
-private struct ToolButtonStyle: ButtonStyle {
+struct ToolButtonStyle: ButtonStyle {
     var on = false
     func makeBody(configuration: Configuration) -> some View { ToolButtonBody(configuration: configuration, on: on) }
 }
@@ -502,8 +516,9 @@ private struct ToolButtonBody: View {
 /// The terminal's button: its tabs as a badge, ⌘J to show or hide the drawer.
 private struct TerminalButton: View {
     @ObservedObject var center: TerminalCenter
+    var compact = false
     var body: some View {
-        ToolButton(icon: "terminal", title: "Terminal", key: "⌘J", on: center.shown, badge: center.tabs.count,
+        ToolButton(icon: "terminal", title: "Terminal", key: "⌘J", on: center.shown, badge: center.tabs.count, compact: compact,
                    help: center.shown ? "Hide the terminal (⌘J)" : "Terminal (⌘J)") {
             withAnimation(.easeOut(duration: 0.2)) { center.toggle() }
         }
