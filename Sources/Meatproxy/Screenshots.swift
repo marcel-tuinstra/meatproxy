@@ -41,7 +41,9 @@ struct ScreenshotList<Content: View>: View {
     private func resolve() async {
         guard let factory, !workstream.screenshots.isEmpty else { urls = []; return }
         let w = workstream
-        urls = await Task.detached(priority: .utility) { factory.screenshots(of: w) }.value
+        let found = await Task.detached(priority: .utility) { factory.screenshots(of: w) }.value
+        guard !Task.isCancelled else { return }
+        urls = found
     }
 }
 
