@@ -192,6 +192,15 @@ struct MineTests {
         let ledger = MineLedger.load(folder)
         #expect(ledger.lessons.map(\.id) == ["P-0001", "P-0002"] && ledger.lessons[0].seen == ["2026-12-06": 2])
         #expect(ledger.digs.count == 1 && ledger.digs[0].proposals == 2 && ledger.digs[0].sessions == 2)
+        #expect(ledger.digs[0].summary == "Found one.")
+    }
+
+    @Test func aDigWithoutProposalsStillSaysWhatItFound() throws {
+        let folder = try mineFolder(index: index)
+        let h = MineRoom.harvest(at: folder, output: output([]), now: at("2026-12-06T22:05:00+01:00"))
+        #expect(h.text == "No proposals this week" && h.summary == "Found one.")
+        #expect(h.report == "The dig: No proposals this week · $0.42\nFound one.\n")
+        #expect(MineLedger.load(folder).digs.last?.summary == "Found one.")
     }
 
     @Test func yourAnswerReachesTheLedgerAndTheNextDigCountsAKeptLesson() throws {
@@ -272,12 +281,36 @@ struct MineTests {
         runner.wait(folder.path)
         let last = try #require(runner.lastRun(folder.path))
         #expect(last.outcome == .ok && last.detail?.hasPrefix("1 proposal") == true)
+        let log = try String(contentsOf: runner.logURL(folder.path, started: last.started), encoding: .utf8)
+        #expect(log.contains("The dig: 1 proposal") && log.contains("Proposed: P-0001"))
         #expect(MineRoom.read(at: folder).decisions.map(\.id) == ["P-0001"])
         #expect(fm.fileExists(atPath: folder.appendingPathComponent("contract.yml").path))
         // Pause all stops the mine as well
         s.pauseAll = true
         center.wake(folder.path, .runNow, now: now)
         #expect(center.tick(s, now: now.addingTimeInterval(3600)).isEmpty)
+    }
+
+    @Test func digNowWhileADigRunsStartsNoSecondOne() throws {
+        let folder = try tempDir().appendingPathComponent("Meatproxy/mine")
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let runner = HeartbeatRunner(folder: try tempDir(), resolve: { _ in HeartbeatRunner.Launch(executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["0.4"]) })
+        let center = HeartbeatCenter(runner: runner)
+        center.mineFolder = folder; center.mineInline = true
+        center.prepareMine = { _, _, _ in 3 }
+        var starts: [Bool] = []
+        center.mineStarted = { _, started in starts.append(started) }
+        let s = ProjectSettings()
+        center.wake(folder.path, .runNow)
+        #expect(center.tick(s) == [folder.path])
+        #expect(center.mineBusy && starts == [true])
+        // pressed again while it digs: the dig that runs covers it, no second (paid) one afterwards
+        center.wake(folder.path, .runNow)
+        #expect(center.tick(s).isEmpty)
+        runner.wait(folder.path)
+        #expect(!center.mineBusy)
+        #expect(center.tick(s).isEmpty)
+        #expect(runner.runs(folder.path).count == 1)
     }
 
     @Test func aWeekWithoutSessionsDigsNothing() throws {
@@ -287,8 +320,11 @@ struct MineTests {
         center.mineFolder = folder; center.mineInline = true
         center.prepareMine = { _, _, _ in 0 }
         var s = ProjectSettings(); s.mine.enabled = true
+        var starts: [Int] = []
+        center.mineStarted = { sessions, _ in starts.append(sessions) }
         center.wake(folder.path, .runNow)
         #expect(center.tick(s).isEmpty)
         #expect(runner.lastRun(folder.path) == nil)
+        #expect(starts == [0] && !center.mineBusy)
     }
 }

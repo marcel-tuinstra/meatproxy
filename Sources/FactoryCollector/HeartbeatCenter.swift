@@ -32,6 +32,11 @@ public final class HeartbeatCenter {
     public var mineInline = false
     /// the digest for a dig is being written: no second one starts meanwhile
     public private(set) var minePreparing = false
+    /// a dig is being prepared or runs: Dig now has nothing to add then
+    public var mineBusy: Bool { minePreparing || runner.isRunning(mineFolder.path) }
+    /// once its digest is written: how many sessions it holds and whether the dig started (it may not: no sessions
+    /// this week, or another dig holds the lock), on the center's queue
+    public var mineStarted: ((_ sessions: Int, _ started: Bool) -> Void)?
     public var prepareMine: @Sendable (URL, ProjectSettings, Date) -> Int = { folder, s, now in
         (try? MineRoom.prepare(at: folder, roots: MineRoom.scope(s), maxProposals: s.mine.maxProposals, now: now))?.sessions.count ?? 0
     }
@@ -178,7 +183,11 @@ public final class HeartbeatCenter {
     /// digest, then starts the run. Nothing in the digest means no dig this week. Returns the folder when it started.
     func dig(_ settings: ProjectSettings, now: Date, done: (@Sendable (String, HeartbeatRun) -> Void)?) -> String? {
         let root = mineFolder.path, folder = mineFolder
-        guard !minePreparing, !runner.isRunning(root) else { return nil }
+        guard !mineBusy else {
+            // Dig now while it digs: the dig that runs covers it (no second, paid one afterwards)
+            if pending[root]?.reason == .runNow { pending[root] = nil }
+            return nil
+        }
         var reason: WakeReason?
         if let p = pending[root], p.at <= now { reason = p.reason }
         else if let slot = mineDue(settings.mine, now: now) { reason = now.timeIntervalSince(slot) > 600 ? .caughtUp(slot) : .schedule(slot) }
@@ -191,9 +200,13 @@ public final class HeartbeatCenter {
         let prepare = prepareMine, runner = self.runner
         let finish = { [weak self] (sessions: Int) -> Bool in
             self?.minePreparing = false
-            guard sessions > 0 else { runner.skip(root, through: now); return false }
-            return runner.start(root: root, name: MineRoom.displayName, heartbeat: hb, reason: reason, now: now,
-                                done: done.map { d in { @Sendable run in d(root, run) } })
+            var started = false
+            if sessions > 0 {
+                started = runner.start(root: root, name: MineRoom.displayName, heartbeat: hb, reason: reason, now: now,
+                                       done: done.map { d in { @Sendable run in d(root, run) } })
+            } else { runner.skip(root, through: now) }
+            self?.mineStarted?(sessions, started)
+            return started
         }
         if mineInline { return finish(prepare(folder, settings, now)) ? root : nil }
         let home = queue

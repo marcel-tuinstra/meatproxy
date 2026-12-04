@@ -391,6 +391,10 @@ public final class HeartbeatRunner: @unchecked Sendable {
             if mine, run.outcome == .ok, let data = try? Data(contentsOf: output) {
                 let h = MineRoom.harvest(at: URL(fileURLWithPath: root), output: data)
                 run.detail = h.text + (h.costUSD.map { " · " + ProjectCost.format($0) } ?? "")
+                // the log (otherwise empty: the answer goes to its own file) says what the dig came to
+                if let fh = try? FileHandle(forWritingTo: log) {
+                    _ = try? fh.seekToEnd(); try? fh.write(contentsOf: Data(h.report.utf8)); try? fh.close()
+                }
             }
             if let k = s.runs.lastIndex(where: { $0.started == now }) { s.runs[k] = run } else { s.runs.append(run) }
             self.writeState(root, s)
