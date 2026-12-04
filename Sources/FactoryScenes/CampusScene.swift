@@ -781,7 +781,7 @@ public final class CampusScene: WorldScene {
         }
     }
 
-    /// A node at a depth in the campus to hold an emitter (an emitter straight in `content` draws no particles).
+    /// A node at a depth in the campus to hold an emitter: sorted with the objects round it, like a building's overlay.
     private func emitterHolder(z: CGFloat) -> SKNode {
         let n = SKNode(); n.zPosition = z; content.addChild(n); return n
     }
