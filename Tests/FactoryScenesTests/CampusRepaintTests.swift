@@ -29,6 +29,20 @@ import FactoryCore
         #expect(WorldController.signature(w) != before)
     }
 
+    /// The mine paints a gem per kept lesson on the assay office's shelf, and its portal lamp while a dig runs.
+    @Test func aKeptLessonOrADigRepaintsTheCampus() {
+        var w = Fixture.world()
+        let before = WorldController.signature(w)
+        w.mineLook.lessons += 1
+        #expect(WorldController.signature(w) != before)
+        let kept = WorldController.signature(w)
+        w.mineLook.digging = true
+        #expect(WorldController.signature(w) != kept)
+        // the next dig's time is only words in a hover: no repaint for it
+        w.mineLook.next = Date()
+        #expect(WorldController.signature(w) == WorldController.signature({ var v = w; v.mineLook.next = nil; return v }()))
+    }
+
     @Test func anUnchangedWorldKeepsItsSignature() {
         let w = Fixture.world()
         #expect(WorldController.signature(w) == WorldController.signature(w))

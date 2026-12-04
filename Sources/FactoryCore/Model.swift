@@ -291,6 +291,13 @@ public struct World: Sendable, Hashable {
     /// The mine (the weekly dig through your sessions), held like a factory: its proposals are its questions.
     public var mine: Project?
     public static let mineID = "ops:mine"
+    /// What the island shows of the mine: the lessons kept (a gem each on the assay office's shelf), whether a dig runs
+    /// (the miners at work), and when the next dig is, for its hover line.
+    public struct MineLook: Hashable, Sendable {
+        public var lessons: Int, digging: Bool, next: Date?
+        public init(lessons: Int = 0, digging: Bool = false, next: Date? = nil) { self.lessons = lessons; self.digging = digging; self.next = next }
+    }
+    public var mineLook = MineLook()
     /// The DevOps agent's state as Orbit shows it at the black hole (nil: switched off): working while it runs, waiting
     /// while it has a question for you.
     public var opsState: SessionState?

@@ -41,7 +41,7 @@ public final class CampusScene: WorldScene {
     var onNightChange: ((Bool) -> Void)?
     var highlight: SKShapeNode?          // the storey you fly into
     var highlightID: String?
-    private var focusMark: SKShapeNode?          // the focused building's footprint
+    private var focusMark: SKNode?          // the focused building's footprint
     var hoverLayer: SKNode?
     var hoverTarget: Target?
     private var hoverRing: (node: SKShapeNode, walker: String)?
@@ -95,6 +95,8 @@ public final class CampusScene: WorldScene {
     /// D66: the campus's life. effects outlives a repaint (a drone in the air); life is drawn anew with the state
     let effects = SKNode()
     var life = CampusLife()
+    /// the mine and its assay office (CampusMine.swift)
+    var mine = MineLife()
 
     // colours (D24, one grammar): selection and hover cyan, waiting yellow, down red
     static let cyan = SKColor(red: 0.31, green: 0.88, blue: 0.96, alpha: 1)
@@ -147,6 +149,8 @@ public final class CampusScene: WorldScene {
         }
         // the Server room's glass front over the room and whoever works inside it (D87)
         if let b = buildings["engine"], let fz = content.childNode(withName: "engine:front") { fz.zPosition = b.zPosition + 0.9 }
+        // and the assay office's counter over its clerk
+        if let b = buildings["office"], let fz = content.childNode(withName: "office:front") { fz.zPosition = max(fz.zPosition, b.zPosition + 0.9) }
         if let l = place(art.light, z: 3000, blend: .screen) { l.alpha = 0.9; l.name = "lamplight"; content.addChild(l) }
         // each sign just in front of what it hangs on (a building's roof sign and plaques, the Server room's board, the
         // plot's board, the fountain's count): people in front of a building pass in front of its plaques too
@@ -177,6 +181,7 @@ public final class CampusScene: WorldScene {
         placeLocals(art, npcFigures)
         collectAmbient()
         placeDevOpsNodes()
+        placeMine()
         // the island fills the view and runs out of it (A4): its top with the towers, a little cropped at the sides
         setHome(art.island.insetBy(dx: art.island.width * 0.07, dy: 0), fill: 0.96)
         if first { cam.setScale(homeScale); cam.position = homeCenter }
@@ -914,7 +919,7 @@ public final class CampusScene: WorldScene {
         if !poofs.isEmpty { advancePoofs(dt) }
         if animationsEnabled {
             clock += dt
-            moveAmbient(clock); placeLocals(at: clock); placeDevOps(at: clock, dt: dt)
+            moveAmbient(clock); placeLocals(at: clock); placeDevOps(at: clock, dt: dt); moveMine(clock)
             // in a fixed order: who moves first decides who waits, so the walk is the same on every machine and run
             for w in walkers.values.sorted(by: { $0.key < $1.key }) {
                 if w.idle > 0 {
@@ -1048,7 +1053,7 @@ public final class CampusScene: WorldScene {
     // MARK: levels
 
     func focus(on key: String?, animated: Bool = true) {
-        focus = key
+        focus = key.map(Self.group)
         applyFocus(animated: animated)
         if let key, let r = focusRect(key) { flyClear(r, padding: 1.2, right: inspectorRight) } else if animated { goHome() }
     }
@@ -1057,6 +1062,11 @@ public final class CampusScene: WorldScene {
     private func focusRect(_ key: String) -> CGRect? {
         guard let n = buildings[key] else { return nil }
         var r = n.calculateAccumulatedFrame()
+        // the office with its headframe and the portal in the cliff below
+        if key == "office" {
+            for m in [buildings["mine"], content.childNode(withName: "mine:portal")].compactMap({ $0 }) { r = r.union(m.calculateAccumulatedFrame()) }
+            return r.insetBy(dx: -r.width * 0.12, dy: -r.height * 0.08)
+        }
         for p in art?.plaques[key] ?? [] { r = r.union(CGRect(x: p.minX * px, y: -p.maxY * px, width: p.width * px, height: p.height * px)) }
         // the low pavilion with its yard round it: a building on its own would fill the whole view
         if key == "engine" { r = r.insetBy(dx: -r.width * 0.3, dy: -r.height * 0.3) }
@@ -1075,16 +1085,21 @@ public final class CampusScene: WorldScene {
     }
 
     /// The focused building stands out; the others dim (a colour blend toward the night, so nothing shows through them).
+    /// The mine's headframe and its office are one place: either one focuses (and lights) both.
+    static func group(_ key: String) -> String { key == "mine" ? "office" : key }
+    private func groupKeys(_ key: String) -> [String] { buildings.keys.filter { Self.group($0) == Self.group(key) } }
+
     private func applyFocus(animated: Bool) {
-        for (k, n) in buildings { setDim(k, n, focus != nil && focus != k ? 0.55 : 0, animated: animated) }
+        for (k, n) in buildings { setDim(k, n, focus != nil && focus.map(Self.group) != Self.group(k) ? 0.55 : 0, animated: animated) }
         focusMark?.removeFromParent(); focusMark = nil
         screenLines.removeAll { $0.node.parent == nil }
-        if let key = focus, let fp = art?.footprints["building:" + key] {
-            let m = footprint(fp, outset: 0.5, fill: 0.12, stroke: 1, width: 2)
+        if let key = focus {
+            let m = SKNode()
+            for k in groupKeys(key) { if let fp = art?.footprints["building:" + k] { m.addChild(footprint(fp, outset: 0.5, fill: 0.12, stroke: 1, width: 2)) } }
             content.addChild(m); focusMark = m
         }
         if focus == nil { highlight?.removeFromParent(); highlight = nil; highlightID = nil }
-        if case .building(let k)? = hoverTarget, k == focus { clearHover() }
+        if case .building(let k)? = hoverTarget, Self.group(k) == focus.map(Self.group) { clearHover() }
     }
 
     private func setDim(_ key: String, _ n: SKSpriteNode, _ f: CGFloat, animated: Bool) {
@@ -1169,6 +1184,7 @@ public final class CampusScene: WorldScene {
             ?? storeys.first(where: { isApart($0.storey.building) && cutHit($0.storey, a) }) {
             return focus == s.storey.building || isApart(s.storey.building) ? .storey(s.project) : .building(s.storey.building)
         }
+        if building == nil, (art?.hits["building:mine"] ?? []).contains(where: { contains(boxOutline($0.rect, height: $0.height, base: $0.base), a) }) { return .building("mine") }
         if let (key, _) = building {
             if key == focus, let s = storeys.filter({ $0.storey.building == key }).min(by: { centerDistance($0.storey, a) < centerDistance($1.storey, a) }) { return .storey(s.project) }
             return .building(key)
@@ -1205,7 +1221,7 @@ public final class CampusScene: WorldScene {
             else if stacks[m.key]?.target == 1, let s = storeys.first(where: { $0.storey.building == m.key && $0.storey.index == m.index }) { t = .storey(s.project) }
             else { wheelMark = nil }
         }
-        if case .building(let k)? = t, k == focus { t = nil }
+        if case .building(let k)? = t, Self.group(k) == focus.map(Self.group) { t = nil }
         if case .storey(let id)? = t, highlight != nil, id == highlightID { t = nil }
         hovering = p.flatMap(target(at:)) != nil && !cam.hasActions()
         // the title follows the pointer even over what is already picked (the outline does not)
@@ -1229,8 +1245,9 @@ public final class CampusScene: WorldScene {
             hoverLayer = nil; hoverRing = nil
             if t == nil { old.run(.sequence([.fadeOut(withDuration: 0.18), .removeFromParent()])) } else { old.removeFromParent() }
         }
-        for (k, n) in buildings where focus != nil && focus != k {
-            let f: CGFloat = (t == .building(k)) ? 0.3 : 0.55
+        for (k, n) in buildings where focus != nil && focus.map(Self.group) != Self.group(k) {
+            var f: CGFloat = 0.55
+            if case .building(let h)? = t, Self.group(h) == Self.group(k) { f = 0.3 }
             n.colorBlendFactor = f
             for sg in signs where sg.owner == k { sg.node.colorBlendFactor = f }
         }
@@ -1238,11 +1255,13 @@ public final class CampusScene: WorldScene {
         let layer = SKNode()
         switch t {
         case .building(let key):
-            if let fp = art?.footprints["building:" + key] { layer.addChild(footprint(fp, outset: 0.5, fill: 0.1, stroke: 0.9, width: 1.5)) }
-            if let b = buildings[key], !isApart(key) {
-                let lift = SKSpriteNode(texture: b.texture); lift.anchorPoint = b.anchorPoint; lift.size = b.size; lift.position = b.position
-                lift.blendMode = .add; lift.alpha = 0.16; lift.zPosition = b.zPosition + 0.1
-                layer.addChild(lift)
+            for k in groupKeys(key) {
+                if let fp = art?.footprints["building:" + k] { layer.addChild(footprint(fp, outset: 0.5, fill: 0.1, stroke: 0.9, width: 1.5)) }
+                if let b = buildings[k], !isApart(k) {
+                    let lift = SKSpriteNode(texture: b.texture); lift.anchorPoint = b.anchorPoint; lift.size = b.size; lift.position = b.position
+                    lift.blendMode = .add; lift.alpha = 0.16; lift.zPosition = b.zPosition + 0.1
+                    layer.addChild(lift)
+                }
             }
         case .storey(let id):
             if let s = storeys.first(where: { $0.project == id }) { layer.addChild(storeyOutline(s.storey, fill: 0.15, stroke: 0.95, width: 2)) }
@@ -1278,7 +1297,7 @@ public final class CampusScene: WorldScene {
         let z = zoomRatio
         if z > 0.8 { if focus != nil { focus = nil; applyFocus(animated: true); onFocus?(nil) }; return }
         let c = artPoint(cam.position)
-        let near = buildings.min { dist($0.value, c) < dist($1.value, c) }?.key
+        let near = (buildings.min { dist($0.value, c) < dist($1.value, c) }?.key).map(Self.group)
         if let near, near != focus { focus = near; applyFocus(animated: true); onFocus?(near) }
         // zoomed in far enough on a storey: go inside
         if zoomingIn, z < 0.22, let key = focus, let s = storeys.filter({ $0.storey.building == key }).min(by: { centerDistance($0.storey, c) < centerDistance($1.storey, c) }) {
@@ -1298,8 +1317,8 @@ public final class CampusScene: WorldScene {
         return path
     }
     /// A box on the ground (tiles) up to a height (model units) as you see it: six corners, in art units.
-    private func boxOutline(_ r: CGRect, height h: CGFloat) -> [CGPoint] {
-        [project(r.minX, r.minY, h), project(r.maxX, r.minY, h), project(r.maxX, r.minY, 0), project(r.maxX, r.maxY, 0), project(r.minX, r.maxY, 0), project(r.minX, r.maxY, h)]
+    private func boxOutline(_ r: CGRect, height h: CGFloat, base z0: CGFloat = 0) -> [CGPoint] {
+        [project(r.minX, r.minY, h), project(r.maxX, r.minY, h), project(r.maxX, r.minY, z0), project(r.maxX, r.maxY, z0), project(r.minX, r.maxY, z0), project(r.minX, r.maxY, h)]
     }
     private func diamond(_ r: CGRect) -> [CGPoint] { [project(r.minX, r.minY), project(r.maxX, r.minY), project(r.maxX, r.maxY), project(r.minX, r.maxY)] }
 
@@ -1319,6 +1338,7 @@ public final class CampusScene: WorldScene {
         let w = shownWorld
         switch t {
         case .building(let key):
+            if key == "office" || key == "mine" { return mineTitle(key) }
             if key == "engine" {
                 let m = w.serverSummary
                 return ("Server room", m.connected ? "\(w.servers.count) server\(w.servers.count == 1 ? "" : "s") · \(m.down) down · \(m.warn) warning" : "no servers connected")

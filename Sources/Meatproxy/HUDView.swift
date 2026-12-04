@@ -272,6 +272,8 @@ struct HUDView: View {
             else if step.hasPrefix("zoom:"), let f = Double(step.dropFirst(5)) { model.controller.zoom(CGFloat(f)) }
             else if step == "engine" { model.controller.focusBuilding("engine") }
             else if step == "mine" { model.goMine() }
+            // the miners at work (or not) without a real dig
+            else if step == "mine:dig" || step == "mine:off" { model.debugDigging = step == "mine:dig"; model.refresh() }
             else if step.hasPrefix("server:") { model.controller.select(server: String(step.dropFirst(7))) }
             else if step.hasPrefix("walker:") || step.hasPrefix("clickwalker:"), let k = Int(step.drop { $0 != ":" }.dropFirst()),
                     let p = model.controller.campus.walkerViewPoint(k), let h = model.controller.campus.view?.bounds.height {

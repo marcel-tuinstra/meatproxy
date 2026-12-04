@@ -137,6 +137,8 @@ public final class WorldController {
             // what waits for you is painted into the campus (the pillar's count, a storey's yellow blade sign): a factory
             // question answered or asked, also the Server room's, repaints it, as a session that starts waiting does
             + "|waits:" + w.needsYou.map(\.id).joined(separator: ",")
+            // the mine's gems on the shelf, and its portal lamp while a dig runs
+            + "|mine:\(w.mine != nil)/\(w.mineLook.lessons)/\(w.mineLook.digging)"
     }
     static func signature(_ p: Project, now: Date) -> String {
         p.id + "=" + p.sessions.map { "\($0.id.prefix(8))\($0.state(now: now).rawValue.prefix(2))\($0.subAgents.count)\($0.subAgents.filter(\.finished).count)\($0.room(now: now).rawValue.prefix(3))" }.joined()
@@ -166,6 +168,17 @@ public final class WorldController {
         }
     }
 
+    /// The mine's people (the clerk, the miners) and, while proposals wait, its plate: after every repaint.
+    private func showMine() async {
+        guard let m = campus.art?.mine else { return }
+        let clerk = try? await engine.figure(named: m.clerk?.name ?? "clerk")
+        var miners: [Figure?] = []
+        if world.mineLook.digging { for s in m.spots.prefix(2) { miners.append(try? await engine.figure(named: s.name, specs: Figure.minerSpecs)) } }
+        let open = world.mine?.factory?.openDecisions.count ?? 0
+        let tag = open > 0 ? await engine.tag("\(open) proposal\(open == 1 ? "" : "s")", sub: "Assay office", state: "wait") : nil
+        campus.showMine(clerk: clerk, miners: miners, tag: tag)
+    }
+
     public func repaintCampus() async {
         if painting { needsRepaint = true; return }
         painting = true
@@ -183,6 +196,7 @@ public final class WorldController {
             let npcKeys = art.npcs.map { CastKey(role: CastRole(rawValue: $0.role) ?? .dev, seed: "npc:" + $0.seed) }
             await loadFigures(npcKeys)
             campus.apply(art, world: world, figures: fig, npcFigures: npcKeys.map { figures[$0.key] })
+            await showMine()
             // the campus was drawn anew: the open slot comes back where its server now sits (racks go problems first)
             if !inOrbit, let id = selection.serverID, let k = world.racks.firstIndex(where: { $0.id == id }) {
                 campus.showSlot(k, name: world.racks[k].name, state: world.racks[k].state.rawValue, animated: false)
@@ -315,6 +329,8 @@ public final class WorldController {
         decisionFocus = nil
         if let key {
             if key == "engine" { selection.engineRoom = true; selection.level = .provider }
+            // the assay office and its headframe: the mine's card
+            else if key == "office" || key == "mine" { selection.mine = true; selection.level = .provider; selection.projectID = World.mineID }
             else if let p = Provider(rawValue: key) { selection.provider = p; selection.level = .provider }
         }
         emit()
@@ -383,6 +399,7 @@ public final class WorldController {
     /// The mine: its card in the inspector (it has no floor to fly into).
     public func openMine() {
         if !inOrbit, floor != nil { exitFloor() }
+        if !inOrbit { campus.focus(on: "office") }
         decisionFocus = nil
         selection = WorldSelection(); selection.mine = true; selection.level = .provider; selection.projectID = World.mineID
         emit()
@@ -391,6 +408,7 @@ public final class WorldController {
     private func showDetail(in projectID: String) {
         if projectID == World.mineID {
             if !inOrbit, floor != nil { exitFloor() }
+            if !inOrbit { campus.focus(on: "office") }
             selection = WorldSelection(); selection.mine = true; selection.level = .provider; selection.projectID = projectID
             selection.decisionID = decisionFocus.flatMap { $0.project == projectID && !$0.workstream ? $0.id : nil }
             emit()

@@ -324,6 +324,7 @@ final class AppModel: ObservableObject {
                             The alert stays; it asks again when the disk reaches 95%.
                             """]))
             w.mine = mineProject()
+            w.mineLook = mineLook
             // and a made-up logo on the demo factory (a pebble), so the logo shows in screenshots
             for b in w.buildings.indices { for p in w.buildings[b].projects.indices where w.buildings[b].projects[p].root == Fixture.factoryRoot {
                 w.buildings[b].projects[p].logo = Self.demoLogo
@@ -365,6 +366,7 @@ final class AppModel: ObservableObject {
                 w.ops = self.opsProject()
                 w.opsState = self.opsOrbitState(w.ops)
                 w.mine = self.mineProject()
+                w.mineLook = self.mineLook
                 self.markLiveRuns(&w)
                 self.apply(w)
             }
@@ -1343,6 +1345,13 @@ final class AppModel: ObservableObject {
         return Project(id: World.mineID, provider: .claude, root: heartbeats.mineFolder.path, name: MineRoom.displayName, isChat: false,
                        sessions: [], factory: f)
     }
+    /// what the island shows of it: the gems on the shelf, the miners while a dig runs (a window shot can start one)
+    var mineLook: World.MineLook {
+        let st = mineState
+        return World.MineLook(lessons: mineLedger.kept.count, digging: st.running || debugDigging, next: projectSettings.mine.enabled ? st.next : nil)
+    }
+    /// window shots: the miners at work without a real dig
+    var debugDigging = false
     /// its last and next dig
     var mineState: HeartbeatState { heartbeats.mineState(projectSettings.mine, pauseAll: projectSettings.pauseAll) }
     /// what it remembers: the lessons and the digs (a small file, read when shown)

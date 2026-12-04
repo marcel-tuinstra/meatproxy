@@ -288,7 +288,7 @@
     const R = input.R || 2, t0 = performance.now(), svg = scratch();
     const floors = list => list.map(f => ({name: String(f.name), wait: !!f.wait, kind: ["factory", "chats"].includes(f.kind) ? f.kind : "project", logo: /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(f.logo || "") ? f.logo : null}));
     const c = W.campus(svg, {claude: floors(input.claude || []), chatgpt: floors(input.chatgpt || []), waiting: input.waiting || 0, quests: input.quests || [],
-      engine: input.engine, racks: input.racks || [], night: !!input.night});
+      engine: input.engine, racks: input.racks || [], night: !!input.night, mine: input.mine || {}});
     const parts = c.parts, t1 = performance.now();
     // the island's underside is coarse rock: fewer pixels; the top with its kerbs and paving gets the full R
     const under = opsImage(parts.under, Math.max(1, R * .6));
@@ -304,7 +304,7 @@
     svg.remove();
     const t2 = performance.now();
     return {R, view: parts.view, island: parts.island, night: !!input.night, under, ground, objects, buildings, light, signParts: signs, boxes: parts.boxes, storeys: parts.storeys, fountain: parts.fountain, footprints: parts.footprints,
-      racks: parts.racks, rackPanels: parts.rackPanels, beacon: parts.beacon, towers: parts.towers, npcs: parts.npcs || [], rackSpots: parts.rackSpots || [], labels: parts.labels, hits: parts.hits, streams: parts.streams,
+      racks: parts.racks, rackPanels: parts.rackPanels, beacon: parts.beacon, towers: parts.towers, npcs: parts.npcs || [], rackSpots: parts.rackSpots || [], labels: parts.labels, hits: parts.hits, streams: parts.streams, mine: parts.mine || null,
       timing: [Math.round(t1 - t0), Math.round(t2 - t1)]};
   }
 

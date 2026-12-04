@@ -2,7 +2,7 @@
    (world-kit.js, world-props.js, world-ground.js). Driven by the World: a tower per provider with one storey per project
    (deep facades, no lift, a blade sign per storey), the Server room as a pavilion with a light strip per rack and an
    amber lamp by its door, and the quest pillar on the plaza that counts what waits for you. The rest is the town:
-   streets with kerbs, sidewalks and zebras, a pond park, a small park with a gazebo, trees of several kinds, shrubs,
+   streets with kerbs, sidewalks and zebras, a pond park, the mine and its assay office, trees of several kinds, shrubs,
    flower beds, ducks, squirrels and birds. With night set, the whole scene is lit by the moon and only real light
    sources glow (A8).
      BlockyWorld.campus(svg, {claude: [storey], chatgpt: [storey], waiting, quests, engine, racks, night})
@@ -36,6 +36,19 @@
     claude: ["x..x..x", ".x.x.x.", "..xxx..", "xxxxxxx", "..xxx..", ".x.x.x.", "x..x..x"],
     chatgpt: ["..xxx..", ".x...x.", "x.x.x.x", "x..x..x", "x.x.x.x", ".x...x.", "..xxx.."]
   };
+  /* the mine's cliff: the right edge (i) straight from wj0 to wj1, its wall wallD deep; the portal at j portal, its
+     ledge `ledge` below the island's rim */
+  const MINE = {edge: 60, wj0: 7, wj1: 17, wallD: 92, portal: 12.6, ledge: 46};
+  /* the assay office's clerk (original): bald with a grey walrus moustache, half-moon glasses, a mustard cardigan over
+     a cream shirt; never in a hurry, rarely pleased. And the two miners: overalls, yellow hard hats. */
+  const CLERK = {role: "clerk", skin: "#e8b896", hair: "#cfc8bf", hairStyle: "bald", top: "#c9962e", outfit: "cardigan", under: "#efe6d0", legs: "#5a5a6a", shoes: "#4a3424",
+    brows: "#9a948f", extra: "glasses", glasses: "#3a2a20", moustache: "#cfc8bf", wide: 1.12, tall: .96};
+  const MINERS = [
+    {role: "miner", skin: "#a86a44", hair: "#2b1d24", hairStyle: "buzz", top: "#3a6ab0", outfit: "overalls", under: "#d9d4cf", legs: "#3a6ab0", shoes: "#3a2a20", brows: "#1a1116", hat: "hardhat", hatColor: "#FFD83D", hatTop: "#fff0a0", headlamp: true, beard: "#2b1d24", wide: 1.1},
+    {role: "miner", skin: "#f2c4a0", hair: "#c9702a", hairStyle: "short", top: "#d9702a", outfit: "overalls", under: "#9aa3b4", legs: "#d9702a", shoes: "#3a2a20", brows: "#9a4a1a", hat: "hardhat", hatColor: "#FFD83D", hatTop: "#fff0a0", headlamp: true}];
+  // named, so the app asks the art engine for their frames as {name} (engine.js figure)
+  Object.assign(B.CAST, {clerk: CLERK, minerA: MINERS[0], minerB: MINERS[1]});
+  const GEMS = ["#ff5a7a", "#3fd0e0", "#ffd04a", "#9a7cff", "#4ae08a", "#ff9a3a"];
   const PASTEL = ["#9fd0ff", "#b8f0c8", "#c8d8ff", "#ffe0b0", "#d8c8ff", "#c8f0f0"];
   const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 
@@ -59,17 +72,20 @@
     m.each((i, j, t, mt) => { if (t === "road" && (!mt.axis || (i >= ROAD_J && i < ROAD_J + 4 && j >= ROAD_I && j < ROAD_I + 4))) mt.junction = true; });
     // zebras right at the mouths of the crossing, where the walkers' loop goes over
     G.crossing(m, "i", ROAD_I, 28); G.crossing(m, "i", ROAD_I, 34); G.crossing(m, "j", ROAD_J, 19); G.crossing(m, "j", ROAD_J, 25);
-    // forecourts from each door to the sidewalk, the plaza, the server yard and its path, the gazebo park's loop
+    // forecourts from each door to the sidewalk, the plaza, the server yard and its path, the path to the assay office
     m.rect(11, 12, 18, 19, "plaza"); m.rect(39, 12, 45, 19, "plaza");
     m.rect(36, 27, 49, 39, "plaza");
     m.rect(51, 28, 59, 38, "yard"); m.rect(49, 35, 51, 37, "path");
-    m.rect(51.6, 13, 53.4, 18, "path", null, ["grass"]); m.each((i, j, t) => { const a = (i + .5 - 52.5) / 4.6, b = (j + .5 - 8.5) / 4.0, r = Math.hypot(a, b); if (t === "grass" && r > .82 && r <= 1.02) m.set(i, j, "path"); });
+    m.rect(51.6, 10, 53.4, 18, "path", null, ["grass"]);
+    // the cliff under the mine: the island's right edge runs straight there, so the portal has a flat wall
+    for (let j = MINE.wj0; j <= MINE.wj1; j++) { m.set(MINE.edge + 1, j, "void"); if (m.get(MINE.edge, j) === "void") m.set(MINE.edge, j, "grass"); }
     // the duck pond and the path round it
     m.disc(15, 36, 6, 4.4, "water");
     m.each((i, j, t) => { const a = (i + .5 - 15) / 8.2, b = (j + .5 - 36) / 6.4, r = Math.hypot(a, b); if (t === "grass" && r > .87 && r <= 1.04) m.set(i, j, "path"); });
     m.rect(23, 27, 25, 32, "path", null, ["grass"]); m.rect(9, 27, 11, 30, "path", null, ["grass"]); m.rect(36, 39, 38, 46, "path", null, ["grass"]);
     G.terrain(W, m, th);
-    G.underside(W, m, th, {lin: 24, maxD: 380, vines: "#3f9a52", spikes: [[30, 30, 9, 100], [44, 22, 7, 80], [18, 36, 7, 70]]});
+    G.underside(W, m, th, {lin: 24, maxD: 380, vines: "#3f9a52", spikes: [[30, 30, 9, 100], [44, 22, 7, 80], [18, 36, 7, 70]],
+      walls: [[MINE.edge, MINE.wj0, MINE.edge, MINE.wj1, MINE.wallD]]});
     const h = (i, j) => W.h(i, j);
     const kind = (i, j) => m.get(Math.floor(i), Math.floor(j));
 
@@ -187,16 +203,41 @@
     obj(w => Pr.van(w, 31, 36, -1.4, {col: "#ffd04a", stripe: "#2a2433", len: 2.6, h: 22, face: "SW"}));
     obj(w => Pr.van(w, 50, 22.5, -1.4, {col: "#5ab0e0", stripe: "#fff8ec", len: 2.6, h: 22, face: "SE"}));
 
-    /* ---------- a small park where the empty plot was (A7): a gravel loop, a gazebo, beds, trees, a bench ---------- */
-    { const gi = 52.5, gj = 8.5, z = h(50, 8);
-      obj(w => gazebo(w, gi, gj, z));
-      obj(w => Pr.bench(w, gi + .2, gj + 2.6, z, {face: "SW", len: 1.8}));
-      npc("dev", 61, "sit", "SW", gi - .1, gj + 2.65, z + 3.2);
-      npc("tester", 62, "mug", "SW", gi + 1.9, gj + 2.4, z);
-      for (const [k2, a, b, sc] of [["cherry", 48.4, 5.6, .8], ["maple", 56.8, 5.2, .8], ["oak", 48.2, 11.8, .8], ["apple", 57.2, 11.6, .75]]) if (on(a, b)) obj(w => Pr.tree(w, k2, a, b, h(a, b), sc));
-      for (const [a, b, c] of [[50.6, 5, ["#ff6a8a", "#fff8ec"]], [54.6, 12.6, ["#ffd04a", "#b07cf0"]]]) obj(w => Pr.bed(w, a - .9, b - .6, a + .9, b + .6, h(a, b), c, "#b9a88e", a));
-      obj(w => Pr.bench(w, 56.2, 8.4, h(56, 8), {face: "SE", len: 1.6})); obj(w => Pr.lamp(w, 49.2, 8.6, h(49, 8), {post: "#3a3550", glass: "#fff0c0"}));
-      obj(w => Pr.squirrel(w, 48.4, 5.76, h(48, 5) + 8, {on: "trunkF"}), {id: "squirrel:park"}); obj(w => Pr.bird(w, 56.2, 8.4, h(56, 8) + 13.4, {kind: "robin", dir: "SE"}), {id: "bird:park"}); }
+    /* ---------- the mine and the assay office (the self-improving loop): in the small park east of the
+       ChatGPT building. A headframe over a shaft at the park's edge, the portal in the cliff below it with a ledge, rails
+       and an ore cart, and a small office where a clerk weighs what the dig brings up: one gem on the shelf per lesson you
+       kept. The mine is dark and still between digs; while one runs the portal lamp is lit (the app adds the miners). */
+    const mineIn = opts.mine || {}, digging = !!mineIn.digging, lessons = Math.max(0, Math.min(12, mineIn.lessons | 0));
+    const mine = {};
+    { const z = h(52, 8);
+      const O = {i0: 49.6, j0: 7.4, i1: 54.6, j1: 10.2, z};
+      obj(w => assayOffice(w, O, lessons, NIGHT), {id: "building:office"});
+      obj(w => officeFront(w, O, NIGHT), {id: "office:front"});
+      footprints["building:office"] = [O.i0 - .1, O.j0 - .1, O.i1 + .1, O.j1 + .4];
+      // the clerk at the counter, seated, facing you (the app stands them between the office and its front)
+      mine.clerk = {i: O.i0 + 2.9, j: O.j1 - .78, z: z + 6, view: "SW", pose: "typeB", cast: CLERK, name: "clerk"};
+      const F = {i0: 58.2, j0: 5.8, i1: 60, j1: 7.6, z};
+      const top = obj(w => headframe(w, F), {id: "building:mine"});
+      // the wheel in four turns of its spokes (they repeat every eighth of a turn): the app shows one at a time while a
+      // dig runs, the first when it does not
+      for (let k = 0; k < 4; k++) obj(w => sheave(w, F, k / 4 * Math.PI / 4), {id: k ? "mine:wheel:" + k : "mine:wheel"});
+      footprints["building:mine"] = [F.i0 - 1.8, F.j0 - .2, F.i1 + .2, F.j1 + .2];
+      const zL = -12 - MINE.ledge, pj = MINE.portal;
+      obj(w => minePortal(w, MINE.edge + 1, pj, zL, digging, NIGHT), {id: "mine:portal"});
+      obj(w => oreCart(w, MINE.edge + 1.2, pj + 2.2, zL), {id: "mine:cart"});
+      mine.wheel = P((F.i0 + F.i1) / 2, (F.j0 + F.j1) / 2 + .04, z + top.wheelZ);
+      mine.portal = {i: MINE.edge + 1, j: pj, z: zL};
+      // where the miners work while a dig runs: in the portal, and by the cart on the ledge
+      mine.spots = [{i: MINE.edge + 1.3, j: pj - .3, z: zL, view: "SE", pose: "crouchPull", cast: MINERS[0], name: "minerA"}, {i: MINE.edge + 1.75, j: pj + 1.3, z: zL, view: "SW", pose: "crouch", cast: MINERS[1], name: "minerB"}];
+      // the cart's run along the ledge, from the portal to the ledge's end
+      mine.cartRun = [[MINE.edge + 1.2, pj + 2.2, zL], [MINE.edge + 1.2, pj - 2.6, zL]];
+      hits["building:mine"] = [[F.i0 - 1.8, F.j0 - .2, F.i1 + .2, F.j1 + .2, z + 112], [MINE.edge + .9, pj - 3, MINE.edge + 2.4, pj + 3.4, zL + 40, zL - 6]];
+      hits["building:office"] = [[O.i0, O.j0, O.i1, O.j1 + .2, z + 68]];
+      // the park round them: trees and beds in the corners, a bench, a lamp by the path; the squirrel and the robin stay
+      for (const [k2, a, b, sc] of [["cherry", 48.2, 4.6, .8], ["oak", 48.2, 12.6, .8], ["apple", 58.4, 15.4, .7]]) if (on(a, b)) obj(w => Pr.tree(w, k2, a, b, h(a, b), sc));
+      for (const [a, b, c] of [[50.6, 11.8, ["#ff6a8a", "#fff8ec"]], [55.4, 13.6, ["#ffd04a", "#b07cf0"]]]) obj(w => Pr.bed(w, a - .8, b - .5, a + .8, b + .5, h(a, b), c, "#b9a88e", a));
+      obj(w => Pr.bench(w, 49.4, 15.6, h(49, 15), {face: "SE", len: 1.6})); obj(w => Pr.lamp(w, 54.2, 15.8, h(54, 15), {post: "#3a3550", glass: "#fff0c0"}));
+      obj(w => Pr.squirrel(w, 48.2, 4.76, h(48, 4) + 8, {on: "trunkF"}), {id: "squirrel:park"}); obj(w => Pr.bird(w, 49.4, 15.6, h(49, 15) + 13.4, {kind: "robin", dir: "SE"}), {id: "bird:park"}); }
 
     /* ---------- the pond park: ducks, an island with a bridge, groves, hedges, beds, a picnic ---------- */
     const waterT = []; m.each((i, j, t) => { if (t === "water") waterT.push([i, j]); });
@@ -241,7 +282,7 @@
     for (const [a, b, z, s, op, sd, layer] of [[24, -18, 60, 1.8, .42, 2, -1], [-18, 30, -140, 2.2, .44, 3, -1], [12, 62, -320, 2.2, .45, 4, 1], [70, 44, -340, 2.6, .42, 5, 1], [60, 50, -210, 1.6, .5, 7, 1]]) {
       const c = Pr.cloud(W, a, b, z, s, cloudCol, op, sd); far.push([c.ops, layer, c.op]);
     }
-    far.push([balloon(84, 40, 260, NIGHT, W), 1, 1, "balloon"]);
+    far.push([balloon(84, 46, 230, NIGHT, W), 1, 1, "balloon"]);
 
     /* ---------- depth: each object's key, so the app sorts them with its walkers ---------- */
     // the topological order of the objects; a key is at least the sum of its front corner (i1 + j1, as the walkers'), and
@@ -260,7 +301,7 @@
     const tall = objs.filter(o => (o.id || "").startsWith("building:")).flatMap(o => o.ops);
     const view = K.opsBounds([...W.under, ...W.base, ...tall], 16), island = K.opsBounds([...W.base, ...tall], 4);
     return {P, parts: {island,under: W.under, base: W.base, water: W.water, shadows: W.shadowP, light: [...W.pools, ...W.halos], objs: out, boxes, topParts, hits, racks, rackPanels, beacon, labels, storeys, towers, footprints, streams, lanes: LANES, npcs, rackSpots,
-      fountain: P(ci, cj, zp + 20), view: [view[0], view[1] - 20, view[2], view[3]]}};
+      fountain: P(ci, cj, zp + 20), view: [view[0], view[1] - 20, view[2], view[3]], mine}};
   }
 
   /* ---------- a provider tower: lobby, a storey per project, a cornice; a blade sign per storey ---------- */
@@ -493,12 +534,133 @@
     }
   }
 
-  function gazebo(W, gi, gj, z) {
-    W.box(gi - 1.6, gj - 1.6, z, gi + 1.6, gj + 1.6, z + 1.4, "#c9bfae", {deco: {top: [[gi - 1.4, gj - 1.4, gi + 1.4, gj + 1.4, "#b9845a"]]}});
-    for (const [a, b] of [[-1.3, -1.3], [1.2, -1.3], [-1.3, 1.2], [1.2, 1.2]]) W.box(gi + a, gj + b, z + 1.4, gi + a + .14, gj + b + .14, z + 30, "#f2efe6");
-    for (let q = 0; q < 6; q++) { const t = (q + .5) / 6; W.box(gi - 1.3 + t * 2.6 - .05, gj + 1.22, z + 1.4, gi - 1.3 + t * 2.6 + .05, gj + 1.32, z + 8, "#f2efe6"); W.box(gi + 1.22, gj - 1.3 + t * 2.6 - .05, z + 1.4, gi + 1.32, gj - 1.3 + t * 2.6 + .05, z + 8, "#f2efe6"); }
-    W.box(gi - 1.3, gj + 1.2, z + 8, gi + 1.34, gj + 1.34, z + 9, "#f2efe6"); W.box(gi + 1.2, gj - 1.3, z + 8, gi + 1.34, gj + 1.34, z + 9, "#f2efe6");
-    [[1.9, 3], [1.5, 3], [1.1, 3], [.6, 3], [.18, 3]].reduce((zz, [r, hh], k) => { W.box(gi - r, gj - r, zz, gi + r, gj + r, zz + hh, k % 2 ? "#3f7a8a" : "#4a8a9a", {deco: {front: [[gi - r, zz, gi + r, zz + .8, "#2f5a6a"]], right: [[gj - r, zz, gj + r, zz + .8, "#2f5a6a"]]}}); return zz + hh; }, z + 30);
+  /* ---------- the assay office: one storey, cream walls, a brown gable roof; open at the front over a counter, so the
+     clerk and the shelf of gems behind them read from the campus ---------- */
+  function assayOffice(W, O, lessons, NIGHT) {
+    const {i0, j0, i1, j1, z} = O, H = 52, WALL = "#efe3c4", IN = "#f2dcb0", WOOD = "#8a5a3a", t = .3;
+    // what shows over the counter is shallow: seen from above, a wall further back slides up behind the transom and
+    // right behind the side wall. So the room you look into ends at a partition 1.6 tiles in, the shelves on its left
+    const jb = j1 - 1.6;
+    W.box(i0 - .12, j0 - .12, z, i1 + .12, j1 + .12, z + 2, "#b9ad98", {shadow: 1.4, deco: {top: [0, 1, 2, 3, 4, 5, 6].map(k => [i0 + .3 + k * .66, jb + .2, i0 + .32 + k * .66, j1, "#a89a80"])}});
+    W.box(i0, j0, z + 2, i1, jb, z + H, {front: IN, right: WALL, top: WALL}, {deco: {front: [[i0, z + 2, i1, z + 8, "#c9a878"], [i0, z + 8, i1, z + 8.8, WOOD]]}});
+    W.box(i0, jb, z + 2, i0 + t, j1, z + H, {front: WALL, right: IN, top: WALL}, {deco: {right: [[jb, z + 2, j1, z + 8, "#c9a878"], [jb, z + 8, j1, z + 8.8, WOOD]]}});
+    // the right wall, outside: a window with green shutters, warm at night
+    const glass = NIGHT ? "!#ffd9a0" : "#9ac8e0", wm = (j0 + j1) / 2;
+    W.box(i1 - t, jb, z + 2, i1, j1, z + H, WALL);
+    W.box(i1 - t, j0, z + 2, i1, jb, z + H, WALL, {deco: {right: [[wm - .7, z + 18, wm + .7, z + 34, WOOD], [wm - .58, z + 19.2, wm + .58, z + 32.8, glass], [wm - .04, z + 19.2, wm + .04, z + 32.8, WOOD], [wm - 1.08, z + 18, wm - .74, z + 34, "#3f7a5a"], [wm + .74, z + 18, wm + 1.08, z + 34, "#3f7a5a"], [wm - .9, z + 17, wm + .9, z + 18, "#c9bfae"]]}});
+    if (NIGHT) W.halo(i1 + .1, wm, z + 26, 14, "#ffc880", .5);
+    // the shelves on the partition, left of the clerk: three boards, a gem for every lesson kept (at most twelve).
+    // Things on the wall stand a hair off it, so the depth sort keeps them in front.
+    const s0 = i0 + .4, s1 = i0 + 2.2, boards = [z + 13.4, z + 18, z + 22.6];
+    for (const zz of boards) { W.box(s0, jb + .02, zz - .9, s1, jb + .5, zz, WOOD); for (const a of [s0 + .06, s1 - .16]) W.box(a, jb + .02, zz - 3, a + .1, jb + .34, zz - .92, WOOD); }
+    for (let k = 0; k < lessons; k++) {
+      const zz = boards[Math.floor(k / 4)], a = s0 + .18 + (k % 4) * .4, c = GEMS[k % GEMS.length];
+      W.box(a, jb + .14, zz + .02, a + .26, jb + .4, zz + 2, {top: "!" + K.tint(c, .3), front: c, right: c}); W.box(a + .06, jb + .2, zz + 2.02, a + .2, jb + .34, zz + 3.2, {top: "!" + K.tint(c, .55), front: K.tint(c, .2), right: K.tint(c, .2)});
+      if (NIGHT) W.halo(a + .13, jb + .3, zz + 2, 5, c, .45);
+    }
+    // a framed notice on the right of the partition, the clerk's stool
+    W.box(i1 - 1.7, jb + .02, z + 14, i1 - .9, jb + .1, z + 26, "#6e4428", {deco: {front: [[i1 - 1.62, z + 14.8, i1 - .98, z + 25.2, "#fff8ec"], [i1 - 1.52, z + 22, i1 - 1.08, z + 22.8, "#8a8496"], [i1 - 1.52, z + 19.6, i1 - 1.08, z + 20.2, "#c9bfae"], [i1 - 1.52, z + 17.6, i1 - 1.2, z + 18.2, "#c9bfae"]]}});
+    W.box(i0 + 2.6, j1 - 1.2, z + 2, i0 + 3.2, j1 - .7, z + 6, "#5a3a2a");
+    if (NIGHT) W.pool((i0 + i1) / 2, j1 + 1.2, z + 2, 46, "#ffc880", .4);
+    // the gable roof: shingle courses stepping up to a ridge along i, the gable ends on the right; a chimney at the back
+    const R0 = "#8a5236", R1 = "#74432c";
+    W.box(i0 - .3, j0 - .35, z + H, i1 + .3, j1 + .45, z + H + 1.6, "#5a3424");
+    for (let k = 0; k < 4; k++) { const d = .45 * k, zz = z + H + 1.6 + k * 2.8; W.box(i0 - .3, j0 - .35 + d, zz, i1 + .3, j1 + .45 - d, zz + 2.8, k % 2 ? R1 : R0, {deco: {front: [[i0 - .3, zz, i1 + .3, zz + .7, "#5a3424"]], right: [[j0 - .35 + d, zz, j1 + .45 - d, zz + .7, "#5a3424"]]}}); }
+    W.box(i1 - 1.4, j0 + .1, z + H + 4, i1 - .8, j0 + .7, z + H + 18, "#a8604a", {deco: {front: [[i1 - 1.4, z + H + 16, i1 - .8, z + H + 18, "#5a3424"]]}});
+  }
+  /* the office's front, in front of the clerk: the counter with its scales and ledger, the posts, the transom with the sign */
+  function officeFront(W, O, NIGHT) {
+    const {i0, j1, i1, z} = O, H = 52, WALL = "#efe3c4", CT = z + 11;
+    W.box(i0 + .3, j1 - .3, z + 2, i1 - .3, j1, CT, "#b9845a", {deco: {front: [0, 1, 2, 3, 4, 5].map(k => [i0 + .5 + k * .7, z + 3.6, i0 + .56 + k * .7, CT - 1.6, "#8a5a3a"])}});
+    W.box(i0 + .2, j1 - .5, CT, i1 - .2, j1 + .16, CT + 1.4, "#a8743a", {deco: {front: [[i0 + .2, CT, i1 - .2, CT + .5, "#6e4428"]]}});
+    for (const a of [i0, i1 - .4]) W.box(a, j1 - .4, z + 2, a + .4, j1 + .06, z + H, WALL, {deco: {front: [[a, z + 2, a + .4, z + 10, "#c9bfae"]]}});
+    W.box(i0 + .4, j1 - .3, z + 43, i1 - .4, j1, z + H, WALL);
+    // the sign: dark green, ASSAY OFFICE in gold
+    const tw = K.measure("ASSAY OFFICE", 4.6, GAME, 900) / 16 + .9, mid = (i0 + i1) / 2;
+    W.box(mid - tw / 2, j1, z + 43.6, mid + tw / 2, j1 + .18, z + 51, "#2f5a44", {deco: {front: [[mid - tw / 2, z + 43.6, mid + tw / 2, z + 44.4, "#d9a43a"], [mid - tw / 2, z + 50.2, mid + tw / 2, z + 51, "#d9a43a"]]},
+      text: [{f: "front", a: mid, z: z + 45.6, t: "ASSAY OFFICE", s: 4.6, c: "!#f2c94c", wt: 900, font: GAME}]});
+    // on the counter: the ledger open, the scales (brass) with a gem in one pan, a desk lamp with a green shade
+    const zc = CT + 1.4;
+    W.box(i0 + .5, j1 - .44, zc, i0 + 1.5, j1 - .04, zc + .6, "#fff8ec", {deco: {top: [[i0 + .98, j1 - .44, i0 + 1.02, j1 - .04, "#c9bfae"], [i0 + .6, j1 - .3, i0 + .9, j1 - .27, "#8a8496"], [i0 + 1.1, j1 - .3, i0 + 1.4, j1 - .27, "#8a8496"]]}});
+    const sx = i0 + 2.2, B0 = "#d9a43a";
+    W.box(sx - .25, j1 - .36, zc, sx + .25, j1 - .1, zc + 1, B0); W.box(sx - .04, j1 - .26, zc + 1, sx + .04, j1 - .2, zc + 9, B0);
+    W.box(sx - .62, j1 - .26, zc + 8.4, sx + .62, j1 - .2, zc + 9.2, B0);
+    for (const a of [sx - .55, sx + .55]) { W.box(a - .01, j1 - .24, zc + 4.6, a + .01, j1 - .22, zc + 8.4, "#8a6a2a"); W.box(a - .22, j1 - .34, zc + 3.8, a + .22, j1 - .12, zc + 4.6, B0); }
+    W.box(sx + .42, j1 - .3, zc + 4.6, sx + .62, j1 - .14, zc + 6, "!" + GEMS[0]);
+    const lx = i1 - 1.1;
+    W.box(lx - .15, j1 - .4, zc, lx + .15, j1 - .1, zc + .6, "#3a3550"); W.box(lx - .03, j1 - .28, zc + .6, lx + .03, j1 - .22, zc + 5.4, "#3a3550");
+    W.box(lx - .25, j1 - .44, zc + 5, lx + .25, j1 - .06, zc + 7, "#2f7a4a");
+    if (NIGHT) { W.box(lx - .19, j1 - .4, zc + 4.8, lx + .19, j1 - .1, zc + 5, "!#fff0b0"); W.halo(lx, j1 - .25, zc + 3.6, 12, "#ffe0a0", .7); }
+  }
+
+  /* ---------- the mine: a timber headframe over the shaft at the park's edge ---------- */
+  function headframe(W, F) {
+    const {i0, j0, i1, j1, z} = F, TW = "#8a5a32", TD = "#6a4224", ci = (i0 + i1) / 2, cj = (j0 + j1) / 2, HT = 84;
+    // the collar round the shaft, the hole dark
+    W.box(i0, j0, z, i1, j1, z + 2.4, "#9a8e80", {deco: {top: [[i0 + .35, j0 + .35, i1 - .35, j1 - .35, "#1a1420"], [i0 + .35, j0 + .35, i1 - .35, j0 + .5, "#3a2a30"]]}});
+    // four legs leaning in, in steps, braced across
+    const steps = 8;
+    for (const [sa, sb] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let k = 0; k < steps; k++) {
+      const f = k / steps, f1 = (k + 1) / steps, inset = .6, a = ci + sa * ((i1 - i0) / 2 - .1 - inset * f), b = cj + sb * ((j1 - j0) / 2 - .1 - inset * f);
+      W.box(a - .1, b - .1, z + 2.4 + (HT - 2.4) * f, a + .1, b + .1, z + 2.4 + (HT - 2.4) * f1, k % 2 ? TW : TD);
+    }
+    for (const zz of [z + 22, z + 44, z + 66]) {
+      const r = (i1 - i0) / 2 - .1 - .6 * (zz - z - 2.4) / (HT - 2.4);
+      W.box(ci - r, cj + r - .08, zz, ci + r, cj + r + .08, zz + 1.6, TD); W.box(ci + r - .08, cj - r, zz, ci + r + .08, cj + r, zz + 1.6, TD);
+      W.box(ci - r, cj - r - .08, zz, ci + r, cj - r + .08, zz + 1.6, TD); W.box(ci - r - .08, cj - r, zz, ci - r + .08, cj + r, zz + 1.6, TD);
+    }
+    // the head: a platform and the wheel's bearings; the rope down the shaft
+    W.box(ci - .55, cj - .55, z + HT, ci + .55, cj + .55, z + HT + 1.8, TD);
+    for (const b of [cj - .45, cj + .37]) W.box(ci - .12, b, z + HT + 1.8, ci + .12, b + .08, z + HT + 12, "#5a5470");
+    W.box(ci + .5, cj - .03, z + 2.4, ci + .56, cj + .03, z + HT + 12, "#3a3550");
+    // the rope from the wheel down to the winch drum
+    { const n = 14, a0 = ci - .7, z0 = z + HT + 12, a1 = i0 - 1.1, z1 = z + 12; for (let k = 0; k < n; k++) { const t0 = k / n, t1 = (k + 1) / n; W.box(a0 + (a1 - a0) * t1 - .03, cj - .03, z0 + (z1 - z0) * t1, a0 + (a1 - a0) * t0 + .03, cj + .03, z0 + (z1 - z0) * t0 + .6, "#3a3550"); } }
+    // a ladder up the front leg and a small winch house beside it
+    for (let k = 0; k < 14; k++) W.box(i0 + .3, j1 - .05, z + 4 + k * 5.6, i0 + .7, j1 + .03, z + 4.6 + k * 5.6, TD);
+    W.box(i0 - 1.6, j0 + .2, z, i0 - .2, j1 - .2, z + 16, "#a8743a", {shadow: 1, deco: {front: [[i0 - 1.3, z, i0 - .7, z + 11, "#5a3a22"]], right: [[j0 + .6, z + 7, j0 + 1.2, z + 12, "#2a2433"]]}});
+    W.box(i0 - 1.8, j0, z + 16, i0, j1, z + 17.4, "#6a4a3a"); W.box(i0 - 1.7, j0 + .1, z + 17.4, i0 - .1, j1 - .1, z + 18.8, "#7a5644");
+    return {wheelZ: HT + 12};
+  }
+  /* the sheave wheel on top, in its own sprite so the app can turn it while a dig runs */
+  function sheave(W, F, phase = 0) {
+    const ci = (F.i0 + F.i1) / 2, cj = (F.j0 + F.j1) / 2, zc = F.z + 84 + 12, r = 12, n = 30, C = "#5a4a5a";
+    for (let k = 0; k < n; k++) { const t = k / n * Math.PI * 2, a = ci + Math.cos(t) * r / 16, zz = zc + Math.sin(t) * r; W.box(a - .08, cj - .06, zz - 1.3, a + .08, cj + .06, zz + 1.3, C); }
+    for (let k = 0; k < 4; k++) { const t = k / 4 * Math.PI + phase; for (let q = 1; q < 4; q++) { const a = ci + Math.cos(t) * r * q / 4 / 16, zz = zc + Math.sin(t) * r * q / 4; W.box(a - .04, cj - .03, zz - .6, a + .04, cj + .03, zz + .6, C); W.box(ci - Math.cos(t) * r * q / 4 / 16 - .04, cj - .03, zc - Math.sin(t) * r * q / 4 - .6, ci - Math.cos(t) * r * q / 4 / 16 + .04, cj + .03, zc - Math.sin(t) * r * q / 4 + .6, C); } }
+    W.box(ci - .08, cj - .1, zc - 1, ci + .08, cj + .1, zc + 1, "#c9bfae");
+  }
+  /* ---------- the portal in the cliff: a timber frame round a dark adit, a ledge with rails, a lamp, roots ---------- */
+  function minePortal(W, iw, pj, zL, digging, NIGHT) {
+    const TW = "#8a5a32", TD = "#6a4224", ow = .85, oh = 30;
+    // the adit: dark, the rails running in, a glow far inside while a dig runs
+    W.box(iw - .02, pj - ow, zL, iw + .04, pj + ow, zL + oh, "!#140e1a", {deco: {right: [[pj - ow, zL, pj + ow, zL + 6, "#2a2030"], ...(digging ? [[pj - .3, zL + 6, pj + .3, zL + 14, "!#6a4a2a"]] : [])]}});
+    // the ledge: planks on beams sticking out of the rock, struts under it
+    W.box(iw, pj - 3.2, zL - 3, iw + 1.5, pj + 3.6, zL, "#a8743a", {shadow: false, deco: {top: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(k => [iw, pj - 3.2 + k * .52, iw + 1.5, pj - 3.18 + k * .52, "#7a5428"])}});
+    for (const b of [pj - 2.6, pj + .1, pj + 2.9]) for (let k = 0; k < 5; k++) W.box(iw, b, zL - 3 - (k + 1) * 4, iw + 1.2 - k * .24, b + .22, zL - 3 - k * 4, TD);
+    // the rails: along the ledge, curving into the adit
+    for (const a of [iw + .78, iw + 1.18]) W.box(a, pj - 3.1, zL, a + .06, pj + 3.5, zL + .9, "#8a8496");
+    for (let k = 0; k < 13; k++) W.box(iw + .6, pj - 3 + k * .52, zL, iw + 1.36, pj - 2.88 + k * .52, zL + .4, "#5a3a22");
+    for (const b of [pj - .5, pj + .44]) W.box(iw - .02, b, zL, iw + .78, b + .06, zL + .9, "#8a8496");
+    // the frame: posts and a lintel, a small sign
+    for (const b of [pj - ow - .3, pj + ow]) W.box(iw, b, zL, iw + .34, b + .3, zL + oh + 2, TW, {deco: {right: [[b, zL + 10, b + .3, zL + 10.8, TD], [b, zL + 22, b + .3, zL + 22.8, TD]]}});
+    W.box(iw, pj - ow - .6, zL + oh + 2, iw + .4, pj + ow + .6, zL + oh + 6, TD);
+    W.box(iw + .02, pj - .7, zL + oh + 6.4, iw + .2, pj + .7, zL + oh + 11, "#d9c8a0", {text: [{f: "right", a: pj, z: zL + oh + 7.4, t: "MINE", s: 3.4, c: "!#3a2a20", wt: 900, font: GAME}]});
+    // the lamp on the lintel: lit only while a dig runs
+    W.box(iw + .34, pj - .08, zL + oh - 1, iw + .6, pj + .08, zL + oh + 2, "#3a3550");
+    W.box(iw + .4, pj - .14, zL + oh - 5, iw + .62, pj + .14, zL + oh - 1, digging ? "!#ffd27a" : "#5a5040");
+    if (digging) { W.halo(iw + .5, pj, zL + oh - 3, NIGHT ? 26 : 12, "#ffc060", NIGHT ? .8 : .5); if (NIGHT) W.pool(iw + .9, pj, zL, 40, "#ffb050", .5); }
+    // props by the portal: a barrel, a pick against the post, a lantern hook
+    W.box(iw + .3, pj + 2.6, zL, iw + .8, pj + 3.1, zL + 6, "#7a5428", {deco: {right: [[pj + 2.6, zL + 1.4, pj + 3.1, zL + 2, "#4a4468"], [pj + 2.6, zL + 4, pj + 3.1, zL + 4.6, "#4a4468"]]}});
+    W.box(iw + .36, pj - ow - .6, zL, iw + .42, pj - ow - .54, zL + 12, "#8a6a4a"); W.box(iw + .34, pj - ow - .9, zL + 11, iw + .44, pj - ow - .2, zL + 12.4, "#8a8496");
+    // roots and vines hanging over the rim
+    for (const [b, L, c] of [[pj - 3.6, 20, "#5e3e28"], [pj - 1.6, 12, "#4e3420"], [pj + 2.2, 16, "#5e3e28"], [pj + 3.8, 26, "#3f9a52"], [pj - 4.4, 30, "#3f9a52"]]) W.box(iw - .02, b, -12 - L, iw + .05, b + .07, -12, c);
+  }
+  /* the ore cart on the rails: grey steel, a heap of ore with a few gems in it */
+  function oreCart(W, a, b, zL) {
+    W.box(a + .62, b - .5, zL + .9, a + 1.34, b + .5, zL + 2.2, "#3a3550");
+    for (const q of [b - .42, b + .3]) for (const p of [a + .6, a + 1.26]) W.box(p, q, zL + .4, p + .1, q + .14, zL + 2.6, "#2a2433");
+    W.box(a + .54, b - .6, zL + 2.2, a + 1.42, b + .6, zL + 9, "#6a6a7a", {deco: {right: [[b - .6, zL + 7.6, b + .6, zL + 9, "#8a8a9a"], [b - .1, zL + 2.2, b + .1, zL + 9, "#5a5a6a"]], front: [[a + .54, zL + 7.6, a + 1.42, zL + 9, "#8a8a9a"]]}});
+    const ore = [[.66, -.48, "#7a6a60"], [.98, -.4, "#6a5a52"], [.7, -.1, GEMS[1]], [1.02, .02, "#7a6a60"], [.78, .28, "#8a7a6e"], [1.06, .3, GEMS[2]], [.86, -.3, "#5a4e48"], [.9, .1, GEMS[0]]];
+    for (const [x, y, c] of ore) W.box(a + x, b + y, zL + 9, a + x + .28, b + y + .28, zL + 9 + (c[0] === "#" && GEMS.includes(c) ? 2.6 : 2), GEMS.includes(c) ? "!" + c : c);
   }
 
   function bridge(W, a0, a1, j0) {
