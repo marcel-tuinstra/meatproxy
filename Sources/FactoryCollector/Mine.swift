@@ -99,8 +99,10 @@ public struct MineLedger: Codable, Equatable, Sendable {
         public var proposals: Int
         public var costUSD: Double?
         public var note: String?
-        public init(at: Date, sessions: Int, proposals: Int, costUSD: Double? = nil, note: String? = nil) {
-            self.at = at; self.sessions = sessions; self.proposals = proposals; self.costUSD = costUSD; self.note = note
+        /// the dig's own sentence on what it found (or why it found nothing)
+        public var summary: String?
+        public init(at: Date, sessions: Int, proposals: Int, costUSD: Double? = nil, note: String? = nil, summary: String? = nil) {
+            self.at = at; self.sessions = sessions; self.proposals = proposals; self.costUSD = costUSD; self.note = note; self.summary = summary
         }
     }
     public var lessons: [Lesson] = []
@@ -266,6 +268,13 @@ public enum MineRoom {
             let n = written.count
             return n == 0 ? "No proposals this week" : n == 1 ? "1 proposal" : "\(n) proposals"
         }
+        /// what the dig's log says of it
+        public var report: String {
+            var lines = ["The dig: " + text + (costUSD.map { " · " + ProjectCost.format($0) } ?? "")]
+            if !summary.isEmpty { lines.append(summary) }
+            lines += written.map { "Proposed: \($0)" } + refused.map { "Refused: \($0)" }
+            return lines.joined(separator: "\n") + "\n"
+        }
     }
 
     /// Reads a dig's output (Claude Code's JSON with the structured answer in it), checks every proposal and writes the
@@ -300,7 +309,8 @@ public enum MineRoom {
             h.summary = (top["result"] as? String).map { String($0.prefix(200)) } ?? "The dig gave no answer"
         }
         ledger.digs.append(.init(at: now, sessions: index?.sessions.count ?? 0, proposals: h.written.count, costUSD: h.costUSD,
-                                 note: h.refused.isEmpty ? nil : "refused: " + h.refused.joined(separator: "; ")))
+                                 note: h.refused.isEmpty ? nil : "refused: " + h.refused.joined(separator: "; "),
+                                 summary: h.summary.isEmpty ? nil : String(h.summary.prefix(400))))
         ledger.digs = Array(ledger.digs.suffix(52))
         try? ledger.save(folder)
         return h

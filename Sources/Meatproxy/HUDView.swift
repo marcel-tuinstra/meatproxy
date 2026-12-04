@@ -275,6 +275,8 @@ struct HUDView: View {
             else if step == "mine" { model.goMine() }
             // the miners at work (or not) without a real dig
             else if step == "mine:dig" || step == "mine:off" { model.debugDigging = step == "mine:dig"; model.refresh() }
+            // "mine:press": the same as pressing Dig now (in the demo it reads nothing and costs nothing)
+            else if step == "mine:press" { model.digNow() }
             else if step.hasPrefix("server:") { model.controller.select(server: String(step.dropFirst(7))) }
             else if step.hasPrefix("walker:") || step.hasPrefix("clickwalker:"), let k = Int(step.drop { $0 != ":" }.dropFirst()),
                     let p = model.controller.campus.walkerViewPoint(k), let h = model.controller.campus.view?.bounds.height {
@@ -920,11 +922,11 @@ struct FieldNoteBanner: View {
     var body: some View {
         if let n = model.fieldNote {
             HStack(alignment: .top, spacing: 10) {
-                Socket(size: 36) { PixelIcon("star", color: .inkText) }
+                Socket(size: 36) { PixelIcon(n.icon, color: .inkText) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(n.title).font(.s15).foregroundStyle(Color.inkText).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    Text(n.line).font(.s13).foregroundStyle(Color.inkText).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    Text("Saved in Help › Field guide").font(.s12).foregroundStyle(Color.muted)
+                    Text(n.line).font(.s13).foregroundStyle(Color.inkText).lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                    Text(n.foot).font(.s12).foregroundStyle(Color.muted)
                 }
                 Spacer(minLength: 0)
                 CloseButton(action: { model.fieldNote = nil }, help: "Close")
@@ -933,7 +935,7 @@ struct FieldNoteBanner: View {
             // it stays while the pointer is on it (and while VoiceOver runs: AppModel.closeFieldNoteLater)
             .onHover { model.fieldNoteHovered = $0 }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("New on the campus: \(n.title). \(n.line)")
+            .accessibilityLabel("\(n.lead): \(n.title). \(n.line)")
         }
     }
 }

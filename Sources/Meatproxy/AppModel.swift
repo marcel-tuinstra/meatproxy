@@ -196,6 +196,8 @@ final class AppModel: ObservableObject {
             heartbeats.prepareMine = { _, _, _ in 1 }
         }
         monitor = ServerMonitor(configs: configs, run: fixture ? Self.demoRunner : ServerProbe.run)
+        // a dig whose digest is written begins (or finds nothing): the island and the mine's card show it at once
+        heartbeats.mineStarted = { [weak self] sessions, started in MainActor.assumeIsolated { self?.digStarted(sessions: sessions, started: started) } }
         controller.onChange = { [weak self] s in self?.selection = s }
         controller.onStatus = { [weak self] s in self?.status = s }
         terminals.onShown = { [weak self] on in self?.terminalShown = on }
@@ -1231,7 +1233,15 @@ final class AppModel: ObservableObject {
     /// The campus effects you have seen (kept between launches, except in a demo).
     @Published var seenEffects: Set<String> = Set(AppModel.demo ? [] : UserDefaults.standard.stringArray(forKey: "seenEffects") ?? [])
     /// The first time an effect shows: what it is, for a few seconds at the top of the campus.
-    @Published var fieldNote: (title: String, line: String)?
+    @Published var fieldNote: FieldNote?
+    struct FieldNote: Equatable {
+        var title: String, line: String
+        /// under it, muted: where it is kept (the field guide), or a news note's numbers
+        var foot = "Saved in Help › Field guide"
+        var icon = "star"
+        /// what VoiceOver says before it
+        var lead = "New on the campus"
+    }
     /// the pointer is on the field note: it stays until it leaves
     var fieldNoteHovered = false
     private var fieldNoteToken = 0
@@ -1241,9 +1251,14 @@ final class AppModel: ObservableObject {
         if !fixture { UserDefaults.standard.set(Array(seenEffects), forKey: "seenEffects") }
         // while the walk talks, a field note keeps quiet: it is in the field guide all the same
         if let step = walkStep, (1...WalkCard.steps.count).contains(step) { return }
-        fieldNote = (title, line)
+        show(FieldNote(title: title, line: line))
+    }
+    /// News from the campus in the field note's place (a dig that started or ended), not kept in the field guide.
+    func show(_ n: FieldNote) {
+        if let step = walkStep, (1...WalkCard.steps.count).contains(step) { return }
+        fieldNote = n
         fieldNoteToken += 1
-        AccessibilityNotification.Announcement("New on the campus: \(title). \(line)").post()
+        AccessibilityNotification.Announcement("\(n.lead): \(n.title). \(n.line)").post()
         closeFieldNoteLater(fieldNoteToken, after: 9)
     }
     /// A field note goes after 9 seconds, but never from under the pointer, and not while VoiceOver runs: then its
@@ -1305,6 +1320,7 @@ final class AppModel: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.refresh()
+                if root == self.heartbeats.mineFolder.path { self.digEnded(run) }
                 // a CEO run that failed says so, naming the factory; the notification opens its CEO tab
                 if run.outcome == .failed || run.outcome == .timedOut, root != EngineRoom.folder.path {
                     let name = names[root] ?? (root as NSString).lastPathComponent
@@ -1356,17 +1372,61 @@ final class AppModel: ObservableObject {
     /// what the island shows of it: the gems on the shelf, the miners while a dig runs (a window shot can start one)
     var mineLook: World.MineLook {
         let st = mineState
-        return World.MineLook(lessons: mineLedger.kept.count, digging: st.running || debugDigging, next: projectSettings.mine.enabled ? st.next : nil)
+        return World.MineLook(lessons: mineLedger.kept.count, digging: st.running || heartbeats.mineBusy || debugDigging,
+                              next: projectSettings.mine.enabled ? st.next : nil)
     }
+    /// a dig runs, or its digest is being written
+    var mineDigging: Bool { mineState.running || heartbeats.mineBusy }
     /// window shots: the miners at work without a real dig
     var debugDigging = false
     /// its last and next dig
     var mineState: HeartbeatState { heartbeats.mineState(projectSettings.mine, pauseAll: projectSettings.pauseAll) }
     /// what it remembers: the lessons and the digs (a small file, read when shown)
     var mineLedger: MineLedger { MineLedger.load(heartbeats.mineFolder) }
+    /// Dig now: it says at once that it digs (or that it already does), and what it found when it is done.
     func digNow() {
+        if heartbeats.mineBusy {
+            show(FieldNote(title: "The mine is digging", line: "The dig that runs now covers this press; what it finds shows when it is done.",
+                           foot: "The mine · Dig now", icon: "pick", lead: "The mine"))
+            return
+        }
         heartbeats.wake(heartbeats.mineFolder.path, .runNow)
         beat()
+        refresh()
+        if heartbeats.mineBusy {
+            show(FieldNote(title: "The mine: digging", line: "Reading this week's sessions in your factories and saved projects. It takes a minute or so.",
+                           foot: "The mine · at most \(ProjectCost.format(projectSettings.mine.budgetUSD))", icon: "pick", lead: "The mine"))
+        } else {
+            let limit = heartbeats.runner.planLimit(.claude, now: Date()) != nil
+            show(FieldNote(title: "The mine could not dig now", line: limit ? "Claude's plan limit is reached; dig again after it resets." : "It did not start; its log may say why.",
+                           foot: "The mine", icon: "pick", lead: "The mine"))
+        }
+    }
+    /// The digest is written: the dig began (the miners go in), or there were no sessions this week to read.
+    func digStarted(sessions: Int, started: Bool) {
+        refresh()
+        if sessions == 0 {
+            show(FieldNote(title: "The mine: nothing to dig", line: "No sessions this week in your factories and saved projects.",
+                           foot: "The mine", icon: "pick", lead: "The mine"))
+        } else if !started {
+            show(FieldNote(title: "The mine could not dig now", line: "Another dig holds the mine (Meatproxy in the background, or a second window); try again when it is done.",
+                           foot: "The mine", icon: "pick", lead: "The mine"))
+        }
+    }
+    /// The dig is done: what it came to, in its own words.
+    func digEnded(_ run: HeartbeatRun) {
+        guard run.outcome == .ok else {
+            show(FieldNote(title: "The mine: the dig \(run.outcome == .timedOut ? "timed out" : "failed")", line: run.detail ?? "Its log says why.",
+                           foot: "The mine · Log", icon: "pick", lead: "The mine"))
+            return
+        }
+        let d = mineLedger.digs.last
+        let title = d.map { $0.proposals == 0 ? "No proposals this week" : $0.proposals == 1 ? "1 proposal waits for you" : "\($0.proposals) proposals wait for you" }
+        var foot = ["The mine"]
+        if let d { foot.append("\(d.sessions) session\(d.sessions == 1 ? "" : "s") read") }
+        if let c = d?.costUSD { foot.append(ProjectCost.format(c)) }
+        show(FieldNote(title: "The mine: " + (title ?? (run.detail ?? "dug")), line: d?.summary ?? (d?.proposals ?? 0 > 0 ? "They wait at the assay office." : "Nothing came back often enough to propose."),
+                       foot: foot.joined(separator: " · "), icon: "pick", lead: "The mine"))
     }
     func goMine() { settingsOpen = false; controller.openMine() }
     func setMine(_ change: (inout MineSettings) -> Void) { changeProjects { change(&$0.mine) } }
