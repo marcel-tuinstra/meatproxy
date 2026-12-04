@@ -30,7 +30,10 @@ struct ScreenshotList<Content: View>: View {
     @State private var urls: [URL] = []
 
     var body: some View {
-        content(urls).task(id: key) { await resolve() }
+        ZStack {
+            content(urls)
+            Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+        }.task(id: key) { await resolve() }
     }
 
     private var key: String { "\(factory?.root ?? "")|\(factory?.contractVersion ?? 0)|\(workstream.screenshots.joined(separator: ","))" }

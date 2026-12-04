@@ -110,6 +110,13 @@ import UniformTypeIdentifiers
         #expect(names(urls) == ["here.png"])
     }
 
+    @Test func dropsAnImageFileThatCannotBeDecoded() throws {
+        let p = try project()
+        try Data("not an image".utf8).write(to: p.factory.appendingPathComponent("broken.png"))
+        try png("valid.png", under: p.factory)
+        #expect(names(ScreenshotResolver.resolve(["broken.png", "valid.png"], factoryFolder: p.factory)) == ["valid.png"])
+    }
+
     @Test func showsAtMostSix() throws {
         let p = try project()
         let all = (1...9).map { "s\($0).png" }
