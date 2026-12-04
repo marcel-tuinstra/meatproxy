@@ -30,6 +30,13 @@ enum WindowShot {
         let env = ProcessInfo.processInfo.environment
         guard let path = env["SF_WINDOW_SHOT"], !path.isEmpty else { return }
         let wait = env["SF_WINDOW_SHOT_AFTER"].flatMap(Double.init) ?? 6
+        // SF_WINDOW_SHOT_SIZE="1100x700": the window at that content size, to see a narrow window
+        let size = (env["SF_WINDOW_SHOT_SIZE"] ?? "").split(separator: "x").compactMap { Double($0) }
+        if size.count == 2 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                NSApp.windows.first { $0.isVisible && $0.frame.width > 400 }?.setContentSize(NSSize(width: size[0], height: size[1]))
+            }
+        }
         let recSpec = (env["SF_WINDOW_SHOT_RECORD"] ?? "").split(separator: "@").map(String.init)
         let rec = recSpec.prefix(2).compactMap { Double($0) }
         if rec.count == 2, rec[0] > 0, rec[1] > 0 {

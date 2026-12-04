@@ -205,6 +205,39 @@ import FactoryCore
         #expect(abs(again.overview().month - 20) < 1e-9)
     }
 
+    @Test func aModelThatGotAPriceIsReadAgainTheRestKeepsItsSums() throws {
+        let home = try tempHome(), store = home.appendingPathComponent("ledger.json")
+        let terra = home.appendingPathComponent(".claude/projects/-demo-tide/aaaaaaaa-0000-0000-0000-000000000015.jsonl")
+        let opus = home.appendingPathComponent(".claude/projects/-demo-tide/aaaaaaaa-0000-0000-0000-000000000016.jsonl")
+        try write([claudeMessage("t1", model: "gpt-6.1-terra", output: 1_000_000)], to: terra)
+        try write([claudeMessage("o1", output: 1_000_000)], to: opus)
+        func state(_ url: URL, _ day: [String: Any], model: String) throws -> [String: Any] {
+            let size = try FileManager.default.attributesOfItem(atPath: url.path)[.size] as! NSNumber
+            return ["offset": size, "size": size, "codex": false, "cwd": "/demo/tide", "totals": [String: Int](),
+                    "days": [CostLedger.dayKey(Date()): day], "modelDays": [CostLedger.dayKey(Date()): [model: day]]]
+        }
+        // summed under a price table without Terra: its tokens unpriced; the Opus file marked at $99 to see it is not read again
+        // keyed the way the ledger finds the files: a first pass says (the temporary folder sits behind a symlink)
+        let probe = home.appendingPathComponent("probe.json")
+        CostLedger(home: home, store: probe).update()
+        let keys = try (JSONSerialization.jsonObject(with: Data(contentsOf: probe)) as! [String: Any])["files"] as! [String: Any]
+        func key(_ url: URL) -> String { keys.keys.first { $0.hasSuffix(url.lastPathComponent) }! }
+        let old: [String: Any] = ["version": 2, "prices": "opus-5-5", "files": [
+            key(terra): try state(terra, ["usd": 0.0, "tokens": 1_000_000, "unpricedTokens": 1_000_000], model: "gpt-6.1-terra"),
+            key(opus): try state(opus, ["usd": 99.0, "tokens": 1_000_000, "unpricedTokens": 0], model: "opus-5-5")]]
+        try JSONSerialization.data(withJSONObject: old).write(to: store)
+        let ledger = CostLedger(home: home, store: store)
+        ledger.update()
+        let o = ledger.overview()
+        // Terra: $5 a million out; the Opus file kept its own sum
+        #expect(abs((o.weekModels.first { $0.name == "GPT-6.1 Terra" }?.usd ?? 0) - 5) < 1e-9)
+        #expect(abs((o.weekModels.first { $0.name == "Opus 5.5" }?.usd ?? 0) - 99) < 1e-9)
+        #expect(o.unpricedWeek == 0)
+        // the saved store now names this table, so a restart reads nothing again
+        let again = CostLedger(home: home, store: store)
+        #expect(abs(again.overview().week - 104) < 1e-9)
+    }
+
     @Test func modelNames() {
         #expect(ApiPrices.displayName(ApiPrices.modelKey("claude-opus-5-5")) == "Opus 5.5")
         #expect(ApiPrices.displayName(ApiPrices.modelKey("claude-haiku-4-5-20251001")) == "Haiku 4.5")

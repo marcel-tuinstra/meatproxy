@@ -70,12 +70,18 @@ public enum ApiPrices {
         // OpenAI (Codex): a cache write lasts 30 min or 12 h; long context above 272K input tokens
         ("gpt-6.1-sol", Price(base: Rate(2, 10, read: 0.10, writeShort: 2.50, writeLong: 5), longAbove: 272_000,
                               long: Rate(4, 15, read: 0.20, writeShort: 5, writeLong: 10))),
+        // GPT-6.1 Terra (26 Oct 2026; checked 4 Dec 2026): half of Sol, long context above 272K at 2 and 7.50
+        ("gpt-6.1-terra", Price(base: Rate(1, 5, read: 0.05, writeShort: 1.25, writeLong: 2.50), longAbove: 272_000,
+                                long: Rate(2, 7.50, read: 0.10, writeShort: 2.50, writeLong: 5))),
         ("gpt-6-luna", Price(base: Rate(0.10, 0.50, read: 0.01, writeShort: 0.125, writeLong: 0.25), longAbove: 272_000,
                              long: Rate(0.20, 0.75, read: 0.02, writeShort: 0.25, writeLong: 0.50))),
         ("gpt-6-astra", Price(base: Rate(10, 50, read: 1, writeShort: 12.50, writeLong: 25), longAbove: 272_000,
                               long: Rate(20, 75, read: 2, writeShort: 25, writeLong: 50))),
         ("gpt-5.3-codex", Price(base: Rate(1.75, 14, read: 0.175, writeShort: 1.75, writeLong: 1.75))),
     ]
+
+    /// Which models have a price: a store summed under another table reads its unpriced files again (CostLedger).
+    public static var fingerprint: String { table.map(\.0).joined(separator: ",") }
 
     /// The price of a model by its name as the session file has it ("claude-opus-5-5", "claude-sonnet-5-5[1m]",
     /// "gpt-6.1-sol"); nil when unknown.

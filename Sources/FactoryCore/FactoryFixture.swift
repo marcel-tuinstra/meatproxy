@@ -7,7 +7,7 @@ extension Fixture {
 
     /// The made-up screenshots of W-002, relative to `factory/`. Text files cannot hold images, so whoever writes the
     /// fixture folder to disk also draws these (the app does, at start); without them the strip simply does not show.
-    public static let screenshotPaths = ["screenshots/W-002/board.png", "screenshots/W-002/phone.png", "screenshots/W-002/offline.png"]
+    public static let screenshotPaths = ["screenshots/W-002/desktop-streak.png", "screenshots/W-002/phone-offline.png", "screenshots/W-002/back-online.png"]
 
     /// The factory's files as they would sit under the project folder, dated round `now`.
     public static func factoryFiles(now: Date = Date()) -> [String: String] {

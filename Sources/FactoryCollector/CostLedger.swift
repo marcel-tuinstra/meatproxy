@@ -44,6 +44,11 @@ public final class CostLedger: @unchecked Sendable {
         if let store, let data = try? Data(contentsOf: store),
            let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.version <= Self.version {
             files = saved.files
+            // the price table learned a model since these sums: a file with tokens that had no price is read again
+            // from its start, so those tokens get their dollars (the other files keep their sums)
+            if saved.prices != ApiPrices.fingerprint {
+                for (k, st) in files where st.days.values.contains(where: { $0.unpricedTokens > 0 }) { files[k] = FileState(codex: st.codex) }
+            }
         }
     }
 
@@ -52,7 +57,8 @@ public final class CostLedger: @unchecked Sendable {
             .appendingPathComponent("Meatproxy/cost-ledger.json")
     }
 
-    private struct Saved: Codable { var version: Int; var files: [String: FileState] }
+    /// `prices`: the price table the sums were made with (nil in a store from before it was kept)
+    private struct Saved: Codable { var version: Int; var prices: String?; var files: [String: FileState] }
 
     // MARK: reading
 
@@ -81,7 +87,7 @@ public final class CostLedger: @unchecked Sendable {
 
     private func save() {
         guard let store else { return }
-        lock.lock(); let snapshot = Saved(version: Self.version, files: files); lock.unlock()
+        lock.lock(); let snapshot = Saved(version: Self.version, prices: ApiPrices.fingerprint, files: files); lock.unlock()
         try? FileManager.default.createDirectory(at: store.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: store, options: .atomic) }
     }
