@@ -7,7 +7,7 @@ import FactoryCollector
 struct MineCard: View {
     @EnvironmentObject private var model: AppModel
     var body: some View {
-        let ledger = model.mineLedger, st = model.mineState, settings = model.projectSettings.mine
+        let ledger = model.mineLedger, st = model.mineState, settings = model.projectSettings.mine, digging = model.mineDigging
         let open = model.world.mine?.factory?.openDecisions ?? []
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 10) {
@@ -15,17 +15,21 @@ struct MineCard: View {
                     PixelIcon("pick", color: .inkText)
                     Text("Weekly dig").font(.s15b).foregroundStyle(Color.inkText)
                     Spacer(minLength: 0)
-                    if st.running { Tag("Digging", tone: .work, icon: "dot") } else if !settings.enabled { Tag("Off") }
+                    if digging { Tag("Digging", tone: .work, icon: "dot") } else if !settings.enabled { Tag("Off") }
                 }
                 Text(Self.status(settings, state: st, ledger: ledger)).font(.s13).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
-                Text(st.running ? "Digging now: it reads this week's digest and writes what it finds as proposals."
+                if !digging, let said = ledger.digs.last?.summary {
+                    Text("“\(said)”").font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel("The last dig said: \(said)")
+                }
+                Text(digging ? "Digging now: it reads this week's digest and writes what it finds as proposals."
                                 : "Reads a week of your sessions in your factories and saved projects, and proposes at most \(settings.maxProposals) changes to your agents' instructions, each with its evidence. Nothing changes without your yes.")
                     .font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
-                    Button { model.digNow() } label: { SpelLabel(st.running ? "Digging" : "Dig now", icon: "play") }
-                        .buttonStyle(SpelButtonStyle(kind: .secondary, size: .s)).disabled(st.running)
+                    Button { model.digNow() } label: { SpelLabel(digging ? "Digging" : "Dig now", icon: "play") }
+                        .buttonStyle(SpelButtonStyle(kind: .secondary, size: .s)).disabled(digging)
                         .help("Digs through this week's sessions now, at most \(ProjectCost.format(settings.budgetUSD))")
-                    if st.last != nil || st.running {
+                    if st.last != nil || digging {
                         Button { model.watchRun(root: model.heartbeats.mineFolder.path, name: "The mine") } label: { SpelLabel("Log", icon: "log") }
                             .buttonStyle(SpelButtonStyle(kind: .secondary, size: .s)).help("The last dig's log, in the terminal")
                     }
