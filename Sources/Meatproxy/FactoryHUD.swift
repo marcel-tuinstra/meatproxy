@@ -455,7 +455,7 @@ private struct CEOTab: View {
         return missing > 0 ? head + " · +\(missing) not connected" : head
     }
     private func limitsSummary(_ hb: Heartbeat) -> String {
-        (hb.maxCostPerDay.map { "$\(Int($0)) a day · " } ?? "") + "\(hb.runsPerDay) runs"
+        (hb.maxCostPerDay.map { "$\(Int($0)) a day · " } ?? "") + hb.runsLimitText
     }
     private func modelsSummary(_ hb: Heartbeat) -> String {
         let set = ModelPolicy.Kind.allCases.compactMap { hb.models[$0].model }.map { $0.prefix(1).uppercased() + $0.dropFirst() }
@@ -544,9 +544,9 @@ struct HeartbeatCard: View {
         else { Tag("On schedule", tone: .done, icon: "check") }
     }
 
-    /// "1 of 6 runs today · next: tomorrow 07:10" (the rhythm itself is in its group below)
+    /// "1 of 5 runs today · next: tomorrow 07:10" (the rhythm itself is in its group below)
     private var rhythmLine: String {
-        var s = "\(state.runsToday) of \(state.config.runsPerDay) runs today"
+        var s = state.config.runsTodayText(state.runsToday)
         if state.running, let last = state.last { s += " · running since \(Self.clock(last.started))" }
         else if let p = state.pending { s += " · \(p.reason.label.lowercased()) soon" }
         else if let n = state.next { s += " · next: \(Self.when(n))" }
@@ -908,11 +908,12 @@ private struct LimitsEditor: View {
     let hb: Heartbeat
     let update: (@escaping (inout Heartbeat) -> Void) -> Void
     let saved: () -> Void
+    private static let runCaps: [LiftedSegments<Int>.Item] = Heartbeat.runsPerDayOptions.map { .init(id: $0, title: $0 == 0 ? "Unlimited" : "\($0)") }
     private static let caps: [LiftedSegments<Int>.Item] = [.init(id: 0, title: "None"), .init(id: 5, title: "$5"), .init(id: 10, title: "$10"), .init(id: 20, title: "$20"), .init(id: 50, title: "$50")]
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             editRow("Runs a day") {
-                LiftedSegments(items: [3, 6, 12].map { .init(id: $0, title: "\($0)") }, selected: hb.runsPerDay, size: .s) { n in update { $0.runsPerDay = n } }
+                LiftedSegments(items: Self.runCaps, selected: hb.runsPerDay, size: .s) { n in update { $0.runsPerDay = n } }
             }
             editRow("Between runs") {
                 LiftedSegments(items: [10, 20, 60].map { .init(id: $0, title: $0 == 60 ? "1 h" : "\($0) min") }, selected: hb.cooldownMinutes, size: .s) { m in update { $0.cooldownMinutes = m } }
@@ -924,7 +925,7 @@ private struct LimitsEditor: View {
                 Toggle("Allow Dark", isOn: Binding(get: { model.projectSettings.darkAllowed(root) }, set: { model.setDarkAllowed(root, on: $0); saved() }))
                     .labelsHidden().toggleStyle(TactileToggleStyle())
             }
-            Text("A run is one wake of the CEO. Run now is yours and does not count. The API price is what this floor's sessions would have cost at list prices today.")
+            Text("A run is one wake of the CEO. Run now is yours and does not count. The time between runs always applies, even with no daily limit. The API price is what this floor's sessions would have cost at list prices today.")
                 .font(.s13).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
