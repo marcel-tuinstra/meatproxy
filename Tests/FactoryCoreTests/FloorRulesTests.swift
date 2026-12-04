@@ -122,4 +122,18 @@ extension FloorRulesTests {
         #expect(w.needsYou.map(\.group) == [.factories, .factories, .serverRoom, .chats])
         #expect(NeedsYou.Group.chats.label == "Chats")
     }
+
+    /// The mine's proposals are their own group, after the Server room's and before chats.
+    @Test func theMinesProposalsAreTheirOwnGroup() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var w = World(now: now, buildings: [])
+        w.ops = Project(id: World.opsID, provider: .claude, root: "/demo/ops", name: "Server room", isChat: false, sessions: [],
+                        factory: Factory(root: "/demo/ops", decisions: [FactoryDecision(id: "D-9", title: "Prune?", kind: "fix", asked: now)]))
+        w.mine = Project(id: World.mineID, provider: .claude, root: "/demo/mine", name: "The mine", isChat: false, sessions: [],
+                         factory: Factory(root: "/demo/mine", decisions: [FactoryDecision(id: "P-0001", title: "Run the tests", kind: "lesson", asked: now)]))
+        #expect(w.needsYou.map(\.group) == [.serverRoom, .mine])
+        #expect(NeedsYou.Group.mine.label == "The mine")
+        #expect(w.project(id: World.mineID)?.name == "The mine")
+        #expect(w.needsYou.last?.project.id == World.mineID)
+    }
 }

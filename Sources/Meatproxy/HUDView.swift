@@ -271,6 +271,7 @@ struct HUDView: View {
             else if step.hasPrefix("session:") { model.controller.select(session: String(step.dropFirst(8))) }
             else if step.hasPrefix("zoom:"), let f = Double(step.dropFirst(5)) { model.controller.zoom(CGFloat(f)) }
             else if step == "engine" { model.controller.focusBuilding("engine") }
+            else if step == "mine" { model.goMine() }
             else if step.hasPrefix("server:") { model.controller.select(server: String(step.dropFirst(7))) }
             else if step.hasPrefix("walker:") || step.hasPrefix("clickwalker:"), let k = Int(step.drop { $0 != ":" }.dropFirst()),
                     let p = model.controller.campus.walkerViewPoint(k), let h = model.controller.campus.view?.bounds.height {
@@ -374,6 +375,11 @@ private struct LocationPlate: View {
             c.append(Crumb(icon: "server", name: "Server room"))
             if let id = s.serverID, let sv = world.servers.first(where: { $0.id == id }) { c.append(Crumb(icon: "server", name: sv.name)) }
             if let d = s.decisionID { c.append(Crumb(icon: "bang", name: decisionCrumb(world.decision(project: World.opsID, d)?.decision))) }
+            return c
+        }
+        if s.mine {
+            c.append(Crumb(icon: "pick", name: "The mine"))
+            if let d = s.decisionID { c.append(Crumb(icon: "bang", name: decisionCrumb(world.decision(project: World.mineID, d)?.decision))) }
             return c
         }
         if let p = s.provider { c.append(Crumb(icon: "tower", name: p.displayName)) }
@@ -517,7 +523,8 @@ private struct QuestLog: View {
     private var here: (label: String, inWords: String, match: (NeedsYou) -> Bool)? {
         let s = model.selection
         if s.engineRoom { return ("Server room", "In the Server room", { $0.group == .serverRoom }) }
-        if let id = s.projectID, id != World.opsID { return ("This floor", "On this floor", { $0.project.id == id }) }
+        if s.mine { return ("The mine", "In the mine", { $0.group == .mine }) }
+        if let id = s.projectID, id != World.opsID, id != World.mineID { return ("This floor", "On this floor", { $0.project.id == id }) }
         return nil
     }
 
@@ -643,8 +650,9 @@ private struct QuestMenu: View {
     let item: NeedsYou
     var body: some View {
         Button("Open") { model.controller.open(item) }
-        if item.project.id != World.opsID { Button("Open Its Floor") { model.controller.enterFloor(item.project.id) } }
-        else { Button("Open the Server Room") { model.goServerRoom() } }
+        if item.project.id == World.opsID { Button("Open the Server Room") { model.goServerRoom() } }
+        else if item.project.id == World.mineID { Button("Open the Mine") { model.goMine() } }
+        else { Button("Open Its Floor") { model.controller.enterFloor(item.project.id) } }
         Divider()
         Button(item.copyTitle) { AppModel.copy(item.copyText) }
     }
@@ -685,7 +693,7 @@ private struct QuestItem: View {
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
     private var metaIcon: String {
-        switch item { case .session: "chat"; case .decision(let p, _): p.id == World.opsID ? "server" : "floor"; case .release: "floor" }
+        switch item { case .session: "chat"; case .decision(let p, _): p.id == World.opsID ? "server" : p.id == World.mineID ? "pick" : "floor"; case .release: "floor" }
     }
 }
 
@@ -694,7 +702,7 @@ extension NeedsYou {
     var glyph: String {
         switch self {
         case .session: "help"
-        case .decision(let p, let d): p.id == World.opsID ? "server" : d.isTodo ? "check" : "bang"
+        case .decision(let p, let d): p.id == World.opsID ? "server" : p.id == World.mineID ? "pick" : d.isTodo ? "check" : "bang"
         case .release: "ship"
         }
     }

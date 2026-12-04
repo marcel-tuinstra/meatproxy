@@ -1261,6 +1261,7 @@ struct DecisionCard: View {
             if !d.why.isEmpty { Part(title: "Why") { Prose(text: d.why) } }
             if !d.how.isEmpty { Part(title: "How") { Prose(text: d.how) } }
             if !d.evidence.isEmpty { Part(title: "Evidence") { Evidence(text: d.evidence, root: project.factory?.root ?? project.root) } }
+            if !d.change.isEmpty { Part(title: "Change") { ChangeBlock(target: d.target, change: d.change) } }
             if !d.onYes.isEmpty || !d.onNo.isEmpty {
                 HStack(alignment: .top, spacing: 8) {
                     if !d.onYes.isEmpty { Part(title: "On yes") { Prose(text: d.onYes) }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).spelWell(pad: 10) }
@@ -1381,13 +1382,13 @@ struct AnswerForm: View {
                 }
             }
             if withNote {
-                TextField("", text: $note, prompt: Text(project.id == World.opsID ? "Add a note for the DevOps agent…" : "Add a note for the CEO…").foregroundStyle(Color.muted), axis: .vertical)
+                TextField("", text: $note, prompt: Text(project.id == World.opsID ? "Add a note for the DevOps agent…" : project.id == World.mineID ? "Add a note for the Claude chat…" : "Add a note for the CEO…").foregroundStyle(Color.muted), axis: .vertical)
                     .textFieldStyle(.plain).font(.s13).lineLimit(1...5).focused($noteFocused)
                     .padding(.horizontal, 10).padding(.vertical, 8)
                     .lifted(focused: noteFocused)
                     .onChange(of: noteFocused) { _, on in model.typing = on }
                     .onDisappear { model.typing = false }
-                    .help("Optional. The CEO reads it before proposing anything similar.")
+                    .help(project.id == World.mineID ? "Optional. On yes the Claude chat that makes the change reads it; on no the mine remembers why." : "Optional. The CEO reads it before proposing anything similar.")
             }
             if let failure { Text(failure).font(.s13m).foregroundStyle(Color.stuck).fixedSize(horizontal: false, vertical: true) }
         }

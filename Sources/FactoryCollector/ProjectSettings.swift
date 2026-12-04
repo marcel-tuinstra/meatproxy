@@ -27,6 +27,8 @@ public struct ProjectSettings: Codable, Equatable, Sendable {
     public var pauseAll = false
     /// the Server room's DevOps agent and its alerts
     public var devops = DevOpsSettings()
+    /// the mine: the weekly dig through your sessions for lessons (off until you switch it on)
+    public var mine = MineSettings()
     /// project folders you hid from the campus (a factory is never hidden)
     public var hidden: [String] = []
     /// factories whose CEO may not run Dark: Assistant and Hybrid only
@@ -57,7 +59,7 @@ public struct ProjectSettings: Codable, Equatable, Sendable {
     }
 
     // tolerant decoding: a field added later has its default
-    enum CodingKeys: String, CodingKey { case projects, showChats, heartbeatWhenClosed, pauseAll, devops, hidden, darkOff, trackerURL, defaultTeam, customProfiles }
+    enum CodingKeys: String, CodingKey { case projects, showChats, heartbeatWhenClosed, pauseAll, devops, mine, hidden, darkOff, trackerURL, defaultTeam, customProfiles }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         projects = try c.decodeIfPresent([Entry].self, forKey: .projects) ?? []
@@ -65,6 +67,7 @@ public struct ProjectSettings: Codable, Equatable, Sendable {
         heartbeatWhenClosed = try c.decodeIfPresent(Bool.self, forKey: .heartbeatWhenClosed) ?? false
         pauseAll = try c.decodeIfPresent(Bool.self, forKey: .pauseAll) ?? false
         devops = try c.decodeIfPresent(DevOpsSettings.self, forKey: .devops) ?? DevOpsSettings()
+        mine = try c.decodeIfPresent(MineSettings.self, forKey: .mine) ?? MineSettings()
         hidden = try c.decodeIfPresent([String].self, forKey: .hidden) ?? []
         darkOff = try c.decodeIfPresent([String].self, forKey: .darkOff) ?? []
         trackerURL = try c.decodeIfPresent(String.self, forKey: .trackerURL) ?? ""

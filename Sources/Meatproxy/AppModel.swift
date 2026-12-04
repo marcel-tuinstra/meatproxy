@@ -184,11 +184,15 @@ final class AppModel: ObservableObject {
         serverConfigs = configs
         settingsStamp = store?.modified
         projectStore = fixture ? nil : ProjectSettingsStore()
-        projectSettings = self.firstRun ? ProjectSettings() : fixture ? ProjectSettings(projects: [.init(root: Fixture.factoryRoot, pinned: true, factory: true)])
-            : (projectStore?.load() ?? ProjectSettings())
+        projectSettings = self.firstRun ? ProjectSettings() : fixture ? Self.fixtureProjects : (projectStore?.load() ?? ProjectSettings())
         projectStamp = projectStore?.modified
         heartbeats = HeartbeatCenter(runner: fixture ? Self.demoHeartbeat : HeartbeatRunner())
         if fixture && !self.firstRun { fixtureFactory = Self.writeFixtureFactory() }
+        // the demo's mine is made up, in a temporary folder; its digs read no sessions
+        if fixture, let folder = Self.writeFixtureMine() {
+            heartbeats.mineFolder = folder
+            heartbeats.prepareMine = { _, _, _ in 1 }
+        }
         monitor = ServerMonitor(configs: configs, run: fixture ? Self.demoRunner : ServerProbe.run)
         controller.onChange = { [weak self] s in self?.selection = s }
         controller.onStatus = { [weak self] s in self?.status = s }
@@ -319,6 +323,7 @@ final class AppModel: ObservableObject {
                             ## On no
                             The alert stays; it asks again when the disk reaches 95%.
                             """]))
+            w.mine = mineProject()
             // and a made-up logo on the demo factory (a pebble), so the logo shows in screenshots
             for b in w.buildings.indices { for p in w.buildings[b].projects.indices where w.buildings[b].projects[p].root == Fixture.factoryRoot {
                 w.buildings[b].projects[p].logo = Self.demoLogo
@@ -359,6 +364,7 @@ final class AppModel: ObservableObject {
                 w.servers = self.monitor.servers
                 w.ops = self.opsProject()
                 w.opsState = self.opsOrbitState(w.ops)
+                w.mine = self.mineProject()
                 self.markLiveRuns(&w)
                 self.apply(w)
             }
@@ -1155,6 +1161,7 @@ final class AppModel: ObservableObject {
             if let src = f?.workstreams.first(where: { $0.id == w })?.source, !src.isEmpty { return WorkstreamRow.origin(src) }
         }
         if let idea = f?.ideas.first(where: { $0.decision == d.id }) { return "From your idea: \(idea.title)" }
+        if p.id == World.mineID { return "Found by the mine in a week of your sessions" }
         return p.id == World.opsID ? "Found by the DevOps agent on its round" : nil
     }
 
@@ -1179,6 +1186,11 @@ final class AppModel: ObservableObject {
 
     /// What happens on your answer, from the question's own On yes / On no, and when.
     func consequence(of d: FactoryDecision, yes: Bool, in p: Project) -> String {
+        if p.id == World.mineID {
+            let file = d.target.map { ($0 as NSString).lastPathComponent } ?? "the file"
+            return yes ? "Meatproxy opens a Claude chat in the terminal that makes this change to \(file). You watch it, and can stop it."
+                       : "The mine never proposes it again."
+        }
         let who = p.id == World.opsID ? "The DevOps agent" : "The CEO"
         if d.isTodo {
             return yes ? "\(who) checks it \(pickUp(p)), and asks again if it is still missing."
@@ -1192,6 +1204,10 @@ final class AppModel: ObservableObject {
 
     /// After you answered: whether the CEO has taken it up yet, and where its work stands.
     func receipt(for d: FactoryDecision, in p: Project) -> String {
+        if p.id == World.mineID {
+            return d.status == .yes ? "Kept. From the next dig on, the mine counts whether this correction still comes back."
+                                    : "Not kept. The mine never proposes it again."
+        }
         guard let at = d.answered else { return "The CEO acts on it at its next run." }
         let phase = d.workstream.flatMap { w in p.factory?.workstreams.first { $0.id == w } }.map { " \($0.id) is now in \($0.phase.label.lowercased())." } ?? ""
         if let run = heartbeat(p)?.last, run.started > at {
@@ -1309,8 +1325,50 @@ final class AppModel: ObservableObject {
         if result == nil, wakes {
             heartbeats.wake(project.root, .answered([decision.id]))
         }
+        // a lesson: the ledger notes your answer, and a yes opens the Claude chat that makes the change
+        if result == nil, project.id == World.mineID {
+            MineRoom.recordAnswer(at: heartbeats.mineFolder)
+            if yes { openLesson(decision) }
+        }
         refresh()
         return result
+    }
+
+    // MARK: the mine
+
+    /// The mine as the world holds it: its proposals in Needs you. Shown once it is on, or while proposals wait.
+    func mineProject() -> Project? {
+        let f = MineRoom.read(at: heartbeats.mineFolder)
+        guard projectSettings.mine.enabled || !f.openDecisions.isEmpty || fixture else { return nil }
+        return Project(id: World.mineID, provider: .claude, root: heartbeats.mineFolder.path, name: MineRoom.displayName, isChat: false,
+                       sessions: [], factory: f)
+    }
+    /// its last and next dig
+    var mineState: HeartbeatState { heartbeats.mineState(projectSettings.mine, pauseAll: projectSettings.pauseAll) }
+    /// what it remembers: the lessons and the digs (a small file, read when shown)
+    var mineLedger: MineLedger { MineLedger.load(heartbeats.mineFolder) }
+    func digNow() {
+        heartbeats.wake(heartbeats.mineFolder.path, .runNow)
+        beat()
+    }
+    func goMine() { settingsOpen = false; controller.openMine() }
+    func setMine(_ change: (inout MineSettings) -> Void) { changeProjects { change(&$0.mine) } }
+
+    /// On yes to a lesson: a Claude chat in the target's folder that makes the change, in the terminal drawer, so you
+    /// watch it. Meatproxy never edits an instruction file itself. The demo only echoes what it would ask.
+    func openLesson(_ d: FactoryDecision) {
+        if fixture {
+            let prompt = MineRoom.applyPrompt(d, proposal: heartbeats.mineFolder.appendingPathComponent(d.file).path)
+            terminals.open(TerminalCommand(title: "The mine · \(d.id)", executable: "/bin/echo", args: ["(demo) claude would get:\n\n" + prompt],
+                                           cwd: FileManager.default.temporaryDirectory.path), icon: "pick")
+            return
+        }
+        guard let c = MineRoom.applyCommand(d, at: heartbeats.mineFolder) else {
+            alerts.post(title: "The mine: Claude Code is not installed", body: "Make the change to \(d.target ?? "the file") yourself; the proposal has it.",
+                        key: "mine:\(d.id)", kind: .warn)
+            return
+        }
+        terminals.open(c, icon: "pick")
     }
 
     /// Your release of finished work (D81): writes it into the factory's decisions off the main thread, wakes the CEO
@@ -1335,6 +1393,110 @@ final class AppModel: ObservableObject {
         try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
         return (try? svg.write(to: u, atomically: true, encoding: .utf8)) == nil ? nil : u.path
     }()
+
+    /// The demo's mine: two made-up proposals waiting, three kept lessons with how often their correction came back,
+    /// and a dig two days ago. Nothing in it comes from real sessions.
+    /// the demo's projects: its one factory, and the mine switched on so its card shows when it digs
+    nonisolated static var fixtureProjects: ProjectSettings {
+        var s = ProjectSettings(projects: [.init(root: Fixture.factoryRoot, pinned: true, factory: true)])
+        s.mine.enabled = true
+        return s
+    }
+    nonisolated static func writeFixtureMine() -> URL? {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("meatproxy-fixture/Meatproxy/mine")
+        try? FileManager.default.removeItem(at: folder)
+        let iso = ISO8601DateFormatter(), now = Date(), day = 86_400.0
+        let files: [String: String] = [
+            "proposals/P-0004-run-the-tests-before-every-push.md": """
+            ---
+            id: P-0004
+            title: Run the tests before every push
+            kind: lesson
+            status: open
+            asked: \(iso.string(from: now.addingTimeInterval(-2 * day)))
+            answered: null
+            target: \(Fixture.factoryRoot)/AGENTS.md
+            ---
+
+            ## Why
+            In three sessions you stopped a push to ask for the tests first. The project's AGENTS.md says how to run them, but not that a push waits for them.
+
+            ## Evidence
+            - S-02 · ~/demo/pebble-puzzles · Thu: “Never push without running the tests first.”
+            - S-05 · ~/demo/pebble-puzzles · Fri: “Did the tests pass? Then push. Not the other way round.”
+            - S-07 · ~/demo/pebble-puzzles · Sat: “Again: tests, then push.”
+
+            ## Change
+            + - Run `npm test` before every push; a red test never leaves this Mac.
+
+            ## On yes
+            Meatproxy opens a Claude chat in \(Fixture.factoryRoot) that makes this change to AGENTS.md. You watch it, and can stop it.
+
+            ## On no
+            The mine never proposes it again.
+
+            ## Answer
+
+            """,
+            "proposals/P-0005-write-user-facing-copy-in-dutch.md": """
+            ---
+            id: P-0005
+            title: Write user-facing copy in Dutch, code and commits in English
+            kind: lesson
+            status: open
+            asked: \(iso.string(from: now.addingTimeInterval(-2 * day)))
+            answered: null
+            target: /demo/home/.agents/AGENTS.md
+            ---
+
+            ## Why
+            Twice an agent wrote a screen's text in English and you asked for Dutch. The global rules say "write in English", which the agents read as the copy too.
+
+            ## Evidence
+            - S-01 · ~/demo/recipe-box · Wed: “The buttons should be in Dutch, the code can stay English.”
+            - S-04 · ~/demo/pebble-puzzles · Fri: “Dutch for what the player reads, please.”
+
+            ## Change
+            + - User-facing copy is Dutch; code, commits and pull requests stay English.
+            - - Write everything in English.
+
+            ## On yes
+            Meatproxy opens a Claude chat in /demo/home/.agents that makes this change to AGENTS.md. You watch it, and can stop it.
+
+            ## On no
+            The mine never proposes it again.
+
+            ## Answer
+
+            """,
+        ]
+        do {
+            for (rel, text) in files {
+                let u = folder.appendingPathComponent(rel)
+                try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try text.write(to: u, atomically: true, encoding: .utf8)
+            }
+            let key = { (d: Double) in String(iso.string(from: now.addingTimeInterval(-d * day)).prefix(10)) }
+            let ledger = MineLedger(lessons: [
+                .init(id: "P-0001", title: "Screenshot every UI change at phone width", target: "/demo/home/.agents/AGENTS.md", signal: "no phone screenshot",
+                      status: "accepted", asked: now.addingTimeInterval(-23 * day), answered: now.addingTimeInterval(-22 * day), seen: [key(23): 5, key(16): 2, key(2): 1]),
+                .init(id: "P-0002", title: "Never amend a pushed commit", target: "/demo/home/.agents/AGENTS.md", signal: "amended a pushed commit",
+                      status: "accepted", asked: now.addingTimeInterval(-16 * day), answered: now.addingTimeInterval(-15 * day), seen: [key(16): 3, key(9): 0, key(2): 0]),
+                .init(id: "P-0003", title: "Ask before adding a dependency", target: "\(Fixture.factoryRoot)/AGENTS.md", signal: "new dependency unasked",
+                      status: "accepted", asked: now.addingTimeInterval(-9 * day), answered: now.addingTimeInterval(-9 * day), seen: [key(9): 4, key(2): 2]),
+                .init(id: "P-0004", title: "Run the tests before every push", target: "\(Fixture.factoryRoot)/AGENTS.md", signal: "push without tests",
+                      asked: now.addingTimeInterval(-2 * day), seen: [key(2): 3]),
+                .init(id: "P-0005", title: "Write user-facing copy in Dutch, code and commits in English", target: "/demo/home/.agents/AGENTS.md",
+                      signal: "copy not in Dutch", asked: now.addingTimeInterval(-2 * day), seen: [key(2): 2]),
+            ], digs: [
+                .init(at: now.addingTimeInterval(-16 * day), sessions: 19, proposals: 1, costUSD: 1.12),
+                .init(at: now.addingTimeInterval(-9 * day), sessions: 27, proposals: 1, costUSD: 1.61),
+                .init(at: now.addingTimeInterval(-2 * day), sessions: 23, proposals: 2, costUSD: 1.84),
+            ])
+            try ledger.save(folder)
+        } catch { return nil }
+        return folder
+    }
 
     nonisolated static func writeFixtureFactory() -> String? {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("meatproxy-fixture/pebble-puzzles")

@@ -54,6 +54,7 @@ if let k = CommandLine.arguments.firstIndex(of: "--ops") {
 if CommandLine.arguments.contains("--heartbeat") {
     let settings = ProjectSettingsStore().load()
     let center = HeartbeatCenter()
+    center.mineInline = true
     let started = center.tick(settings)
     for root in started { center.runner.wait(root) }
     print("Heartbeat: \(started.count) run(s)")
