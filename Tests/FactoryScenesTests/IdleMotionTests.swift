@@ -36,4 +36,14 @@ import FactoryCore
         // time wraps, also before zero
         #expect(IdleMotion.frame(waiting, t: -0.5).pose == "ask")
     }
+
+    /// The campus's own people (D84): each of their loops moves (a sitter included), with frames the rig has.
+    @Test func theCampusPeopleAllMove() {
+        let have = Set(Figure.specs.map { $0.pose })
+        for pose in ["sit", "mug", "wave", "read", "point", "idle"] {
+            let loop = CampusScene.loop(CampusArt.Npc(role: "dev", seed: "1", pose: pose, view: "SW", i: 0, j: 0, z: 0, mood: "calm"))
+            #expect(loop.allSatisfy { have.contains($0.pose) && $0.seconds > 0 }, "\(pose)")
+            #expect(Set(loop.map { "\($0.pose)-\($0.mood)" }).count > 1, "\(pose) stands still")
+        }
+    }
 }
