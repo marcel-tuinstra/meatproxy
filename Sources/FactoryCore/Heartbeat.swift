@@ -29,13 +29,25 @@ public struct Heartbeat: Codable, Equatable, Sendable {
     public var paused = false
     /// guards against a factory burning your plan (D48): at most this many automatic runs a day, at least this long
     /// between two runs, and at most this many turns in one Claude run. "Run now" is yours and skips them.
-    public var runsPerDay = 6
+    /// 0 means unlimited: no daily count (the time between runs still applies). A fresh factory gets 5. An older
+    /// Meatproxy reads 0 as "no run is allowed", which is the safe direction. A stored 3, 6 or 12 is honoured as it is.
+    public var runsPerDay = 5
     public var cooldownMinutes = 20
     public var maxTurns = 60
     /// at most this much a day at API prices (D61, US dollars); above it automatic runs wait until tomorrow. nil: no cap
     public var maxCostPerDay: Double?
     /// which model and effort the CEO gets for which kind of wake-up (D70)
     public var models = ModelPolicy()
+
+    /// the choices in the picker, in order; 0 is Unlimited
+    public static let runsPerDayOptions = [5, 10, 20, 50, 0]
+    public var unlimitedRuns: Bool { runsPerDay == 0 }
+    /// "3 of 5 runs today", or "3 runs today · no daily limit"
+    public func runsTodayText(_ today: Int) -> String {
+        unlimitedRuns ? "\(today) runs today · no daily limit" : "\(today) of \(runsPerDay) runs today"
+    }
+    /// the daily part of the limits summary
+    public var runsLimitText: String { unlimitedRuns ? "no daily limit" : "\(runsPerDay) runs" }
 
     public init(days: Days = .weekdays, times: [String] = ["07:10"], everyMinutes: Int? = nil, runtime: Runtime = .claude,
                 wakeOnAnswer: Bool = true, wakeOnCI: Bool = true, paused: Bool = false) {

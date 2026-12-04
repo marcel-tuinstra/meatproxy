@@ -93,7 +93,7 @@ public final class HeartbeatCenter {
         if !runNow {
             if let why = runner.hold(root) { return .held(why) }
             if let until = runner.planLimit(hb.runtime, now: now) { return .planLimit(hb.runtime, until: until) }
-            if Self.automaticToday(runs, now: now) >= hb.runsPerDay { return .dailyCap(hb.runsPerDay) }
+            if !hb.unlimitedRuns, Self.automaticToday(runs, now: now) >= hb.runsPerDay { return .dailyCap(hb.runsPerDay) }
             if let cap = hb.maxCostPerDay, let spent = costToday?(root), spent >= cap { return .costCap(spent: spent, cap: cap) }
             if let name = providerDown?(hb.runtime) { return .providerDown(name) }
             if let last = runs.last?.ended ?? runs.last?.started {
