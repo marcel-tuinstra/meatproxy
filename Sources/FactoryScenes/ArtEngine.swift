@@ -86,7 +86,9 @@ public final class ArtEngine: NSObject, WKURLSchemeHandler {
         let racks = world.racks.prefix(6).map { ["name": $0.name, "state": $0.state.rawValue] }
         let input: [String: Any] = ["R": 2, "claude": floors(.claude), "chatgpt": floors(.chatgpt), "waiting": world.needsYou.count,
                                     "quests": Array(world.needsYou.compactMap { Self.questLabel($0) }.prefix(2)), "night": night, "racks": racks,
-                                    "engine": ["total": sum.total, "warn": sum.warn, "down": sum.down]]
+                                    "engine": ["total": sum.total, "warn": sum.warn, "down": sum.down],
+                                    // the mine (its gems, the waiting proposals, the portal lamp while a dig runs)
+                                    "mine": ["lessons": world.mineLook.lessons, "waiting": world.mine?.factory?.openDecisions.count ?? 0, "digging": world.mineLook.digging]]
         return CampusArt(try await call("return await window.sf.campus(input)", ["input": input]))
     }
 
@@ -129,6 +131,16 @@ public final class ArtEngine: NSObject, WKURLSchemeHandler {
         return f
     }
     public func cachedFigure(_ cast: CastKey) -> Figure? { figures[cast.key] }
+
+    /// One of the named cast (blocky-cast.js CAST: the assay office's clerk, the miners), with the frames they need.
+    func figure(named name: String, specs list: [Figure.Spec] = Figure.specs) async throws -> Figure {
+        if let f = figures["named:" + name] { return f }
+        let specs = list.map { ["pose": $0.pose, "view": $0.view, "mood": $0.mood, "noProp": $0.noProp] as [String: Any] }
+        let d = try await call("return window.sf.figure(who, frames, 6)", ["who": ["name": name], "frames": specs])
+        let f = Figure(d, specs: list)
+        figures["named:" + name] = f
+        return f
+    }
 
     /// A name tag, an emote bubble or the stuck cloud: small images centred on their anchor.
     public func tag(_ text: String, state: String) async -> Overlay? { await tag(text, sub: "", state: state) }
@@ -319,8 +331,18 @@ public struct CampusArt {
     public var night = false
     /// how long the art engine took: building the scene and painting it (ms)
     public var timing: [Int] = []
-    /// what you can point at besides the buildings, as boxes (tiles, and a height in model units): "fountain"
-    public var hits: [String: [(rect: CGRect, height: CGFloat)]]
+    /// what you can point at besides the buildings, as boxes (tiles, a height and a base in model units): "fountain",
+    /// "building:mine" (its headframe, and the portal in the cliff, whose base is far below the ground)
+    public var hits: [String: [(rect: CGRect, height: CGFloat, base: CGFloat)]]
+    /// The mine (blocky-campus.js): where the clerk sits, where the miners work while a dig runs, and the ore cart's run
+    /// along the ledge (tiles and heights). Someone of the named cast (`name`, blocky-cast.js CAST).
+    public struct MineSpot { public var i, j, z: CGFloat, view: String, pose: String, name: String }
+    public struct Mine {
+        public var clerk: MineSpot?
+        public var spots: [MineSpot]
+        public var cartRun: [(i: CGFloat, j: CGFloat, z: CGFloat)]
+    }
+    public var mine: Mine? = nil
     public struct Rack { public var c: Int, r: Int, pts: [CGPoint] }
     public var storeys: [Storey], fountain: CGPoint
     /// what you can click, in tiles: "building:claude", "building:chatgpt", "building:engine", "fountain"
@@ -347,7 +369,15 @@ public struct CampusArt {
         island = isl.count == 4 ? CGRect(x: isl[0], y: isl[1], width: isl[2] - isl[0], height: isl[3] - isl[1]) : view
         boxes = FactoryScenes.boxes(d["boxes"])
         hits = ((d["hits"] as? [String: [[Any]]]) ?? [:]).mapValues { list in
-            list.compactMap { b in let v = b.map(num); return v.count == 5 ? (CGRect(x: v[0], y: v[1], width: v[2] - v[0], height: v[3] - v[1]), v[4]) : nil }
+            list.compactMap { b in let v = b.map(num); return v.count >= 5 ? (CGRect(x: v[0], y: v[1], width: v[2] - v[0], height: v[3] - v[1]), v[4], v.count > 5 ? v[5] : 0) : nil }
+        }
+        if let m = d["mine"] as? [String: Any] {
+            func spot(_ a: Any?) -> MineSpot? {
+                guard let s = a as? [String: Any], let name = s["name"] as? String else { return nil }
+                return MineSpot(i: num(s["i"]), j: num(s["j"]), z: num(s["z"]), view: s["view"] as? String ?? "SW", pose: s["pose"] as? String ?? "idle", name: name)
+            }
+            mine = Mine(clerk: spot(m["clerk"]), spots: ((m["spots"] as? [Any]) ?? []).compactMap(spot),
+                        cartRun: ((m["cartRun"] as? [[Any]]) ?? []).compactMap { r in let v = r.map(num); return v.count == 3 ? (v[0], v[1], v[2]) : nil })
         }
         storeys = ((d["storeys"] as? [[String: Any]]) ?? []).map { s in
             Storey(building: s["building"] as? String ?? "", index: Int(num(s["index"])), faces: ((s["faces"] as? [[Any]]) ?? []).map { $0.map(point) },
@@ -403,6 +433,8 @@ public struct Figure {
                             Spec(pose: "crouchPull", view: "NE", mood: "focus", noProp: true), Spec(pose: "crouchToss", view: "NE", mood: "focus", noProp: true),
                             // and its panic, turned to you: flailing with a stuck face
                             Spec(pose: "cheer", view: "SW", mood: "stuck", noProp: true), Spec(pose: "panic", view: "SW", mood: "stuck", noProp: true)]
+    /// a miner's: everyone's, and squatting at work from three sides (the rack's poses, D87)
+    static let minerSpecs = specs + ["SE", "SW", "NE"].flatMap { v in ["crouch", "crouchB", "crouchPull", "crouchToss"].map { Spec(pose: $0, view: v, mood: "focus", noProp: true) } }
     static func specs(for cast: CastKey) -> [Spec] { cast.role == .devops ? specs + rackSpecs : specs }
     public var frames: [String: (texture: SKTexture, rect: CGRect)] = [:]
     public var portrait: CGImage?

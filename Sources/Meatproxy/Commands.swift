@@ -155,6 +155,11 @@ extension AppModel {
                          AppCommand(id: "c.layer", title: statusLayer ? "Hide the Status layer" : "Show the Status layer", icon: "layers", group: .show, keys: "⌘L") { [weak self] in guard let self else { return }; self.setStatusLayer(!self.statusLayer) }]
                 if projectSettings.devops.enabled { items.append(AppCommand(id: "c.devops", title: "Run the DevOps agent now", icon: "hand", group: .act) { [weak self] in self?.runDevOpsNow() }) }
                 items.append(AppCommand(id: "c.servers", title: "Server settings", icon: "gear", group: .show) { [weak self] in self?.settingsPage = "engine"; self?.settingsOpen = true })
+            } else if k == "office" || k == "mine" {
+                title = "The mine"
+                items = [AppCommand(id: "c.mine", title: "Open the mine", detail: "Its proposals and lessons", icon: "pick", group: .go) { [weak self] in self?.goMine() },
+                         AppCommand(id: "c.dig", title: "Dig now", detail: "This week's sessions, within its budget", icon: "play", group: .act) { [weak self] in self?.digNow() },
+                         AppCommand(id: "c.mine-settings", title: "Mine settings", icon: "gear", group: .show) { [weak self] in self?.settingsPage = "general"; self?.settingsOpen = true }]
             } else {
                 title = Provider(rawValue: k)?.displayName ?? k
                 items = [AppCommand(id: "c.focus", title: "Open \(title)", icon: "tower", group: .go) { [weak self] in self?.controller.focusBuilding(k) }]

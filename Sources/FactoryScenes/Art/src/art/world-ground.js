@@ -114,6 +114,8 @@
       if (dd < 0) continue;
       let d = 12 + (o.lin ? dd * o.lin : Math.sqrt(dd) * (o.k || 34)) + r() * 16;
       for (const [ci, cj, cr, ch] of o.spikes || []) { const e = Math.hypot(i - ci, j - cj); if (e < cr) d += ch * (1 - e / cr) * (1 - e / cr); }
+      // a wall: columns hung at least this deep, so the rock there is one flat face (the mine's portal goes in it)
+      for (const [a0, b0, a1, b1, wd] of o.walls || []) if (i >= a0 && i <= a1 && j >= b0 && j <= b1) d = Math.max(d, wd);
       d = Math.min(maxD, Math.round(d / step) * step);
       const extra = []; const c = {}; 
       if (dd <= 1 && r() < .2) { const f2 = m.get(i, j + 1) === "void" ? "front" : "right", base0 = (f2 === "front" ? i : j); let a = base0 + .15 + r() * .6, z = -12; const segs = 2 + Math.floor(r() * 3), col = ["#5e3e28", "#6e4a30", "#4e3420"][Math.floor(r() * 3)];
