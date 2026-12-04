@@ -21,7 +21,9 @@ final class AppModel: ObservableObject {
     var paletteSeed = ""
     @Published var commandsOpen = false
     /// a panel of the HUD is open over the world: plain keys (N, Esc) belong to it, not to the world
-    var overlayOpen: Bool { paletteOpen || commandsOpen || factoryPickerOpen }
+    /// a workstream's screenshot shown larger over the window (W-002)
+    @Published var screenshotShown: URL?
+    var overlayOpen: Bool { paletteOpen || commandsOpen || factoryPickerOpen || screenshotShown != nil }
     /// the walk's last quest (D1): which project gets a CEO
     @Published var factoryPickerOpen = false
     /// the floor that quest landed on: its Factory switch is step 2 of 2 until you switch it on
@@ -1326,6 +1328,7 @@ final class AppModel: ObservableObject {
                 try text.write(to: u, atomically: true, encoding: .utf8)
             } catch { return nil }
         }
+        FixtureScreenshots.write(into: root)
         return root.path
     }
 

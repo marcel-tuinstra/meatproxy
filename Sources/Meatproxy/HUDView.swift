@@ -56,6 +56,9 @@ struct HUDView: View {
                     .transition(.slide(from: .top, reduce: reduceMotion))
                 }
             }
+            if !model.settingsOpen && !loading, let shot = model.screenshotShown {
+                ScreenshotOverlay(url: shot).transition(.opacity)
+            }
             // what the pointer is on in the world, beside the pointer (one tooltip style for everything, D54)
             if !model.settingsOpen && !loading, let t = model.hoverTitle {
                 GeometryReader { geo in HoverTip(title: t, bounds: geo.size) }.ignoresSafeArea().allowsHitTesting(false)

@@ -242,7 +242,7 @@ private struct WorkTab: View {
             let asks = factory.openDecisions.filter { $0.workstreams.contains(w.id) || w.decisions.contains($0.id) }
             Button { model.controller.select(workstream: w.id, in: project.id) } label: {
                 WorkstreamRow(workstream: w, waits: asks.isEmpty ? nil : asks.allSatisfy(\.isTodo) ? "A to-do waits for you" : "Waits for your answer",
-                              ready: ready.contains { $0.id == w.id }).contentShape(Rectangle())
+                              ready: ready.contains { $0.id == w.id }, factory: factory).contentShape(Rectangle())
             }.buttonStyle(CardPressStyle())
         }
         Eyebrow("Sessions · \(project.sessions.count)").padding(.top, 4)
@@ -261,6 +261,8 @@ struct WorkstreamRow: View {
     /// what it waits for: "Waits for your answer", "A to-do waits for you"
     var waits: String? = nil
     var ready = false
+    /// the factory, to count the workstream's readable screenshots (contract v7)
+    var factory: Factory? = nil
     var body: some View {
         let w = workstream
         VStack(alignment: .leading, spacing: 10) {
@@ -272,6 +274,7 @@ struct WorkstreamRow: View {
             // on a line of its own, so the title keeps its room
             if w.wentBack { Tag(WorkstreamRow.sentBack(w)).help(w.backSteps.last?.text ?? "") }
             PhaseTrack(phases: WorkstreamCard.phases, current: WorkstreamCard.current(w))
+            ScreenshotCountTag(factory: factory, workstream: w)
             if let waits {
                 HStack(spacing: 6) {
                     PixelIcon("bang", color: .signal)
@@ -1118,6 +1121,7 @@ struct WorkstreamCard: View {
                 Spacer(minLength: 0)
             }
             PhaseTrack(phases: Self.phases, current: Self.current(w))
+            ScreenshotStrip(factory: project.factory, workstream: w)
             ForEach(questions.filter { $0.status == .open }) { d in
                 // a to-do is something to do, not a yes to give: its own words and Open, as on Overview
                 HStack(spacing: 10) {

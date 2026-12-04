@@ -5,6 +5,10 @@ import Foundation
 extension Fixture {
     public static let factoryRoot = "/demo/pebble-puzzles"
 
+    /// The made-up screenshots of W-002, relative to `factory/`. Text files cannot hold images, so whoever writes the
+    /// fixture folder to disk also draws these (the app does, at start); without them the strip simply does not show.
+    public static let screenshotPaths = ["screenshots/W-002/board.png", "screenshots/W-002/phone.png", "screenshots/W-002/offline.png"]
+
     /// The factory's files as they would sit under the project folder, dated round `now`.
     public static func factoryFiles(now: Date = Date()) -> [String: String] {
         let iso = ISO8601DateFormatter()
@@ -49,8 +53,9 @@ extension Fixture {
         }
 
         func workstream(_ id: String, _ slug: String, title: String, type: String, phase: String, source: String, pr: String?,
-                        release: String?, opened: Double, decisions: String, log: [String]) -> (String, String) {
-            ("factory/workstreams/\(id)-\(slug).md", """
+                        release: String?, opened: Double, decisions: String, screenshots: [String] = [], log: [String]) -> (String, String) {
+            let shots = screenshots.isEmpty ? "" : "screenshots: [\(screenshots.joined(separator: ", "))]"
+            return ("factory/workstreams/\(id)-\(slug).md", """
             ---
             id: \(id)
             title: \(title)
@@ -63,6 +68,7 @@ extension Fixture {
             opened: \(day(opened))
             updated: \(today)
             decisions: [\(decisions)]
+            \(shots)
             ---
 
             ## Goal
@@ -130,7 +136,7 @@ extension Fixture {
                        log: ["\(day(6)) plan: proposed from a crash report (D-0003).", "\(day(5)) build: developer started.",
                              "\(day(4)) test: tester passed it.", "\(day(3)) ship: shipped to web (D-0004).", "\(day(2)) done: released in 3.2.1."]),
             workstream("W-002", "offline-streak-sync", title: "Offline streak sync", type: "feature", phase: "ship", source: "product",
-                       pr: "https://github.com/example/pebble-puzzles/pull/41", release: nil, opened: 4, decisions: "D-0005, D-0007",
+                       pr: "https://github.com/example/pebble-puzzles/pull/41", release: nil, opened: 4, decisions: "D-0005, D-0007", screenshots: screenshotPaths,
                        log: ["\(day(4)) plan: proposed by Product (D-0005).", "\(day(3)) build: developer started.",
                              "\(day(2)) test: tester started.", "\(day(2)) test → build: streak lost after airplane mode; back to build.",
                              "\(day(1)) test: fixed; tester passed it.", "\(today) ship: ship decision filed (D-0007)."]),
@@ -219,7 +225,7 @@ extension Fixture {
             ## Answer
 
             """),
-            ("factory/contract.yml", "contract: meatproxy-factory\nversion: 6\nsentry: demo-org/pebble-app\ntracker: pebble\n"),
+            ("factory/contract.yml", "contract: meatproxy-factory\nversion: 7\nsentry: demo-org/pebble-app\ntracker: pebble\n"),
             ("factory/mandate.yml", { var m = FactoryMandate(); m.set(level: .hybrid); m.quietHours = "22:00-07:00"; m.ownTeam = true; m.team = AgentTeam(["product": 1, "developer": 2, "tester": 1]); return m.yaml }()),
             // your ideas: one the CEO took (it became D-0007's sibling W-004), one still waiting
             ("factory/ideas/I-0001-colour-blind-pebbles.md", """
