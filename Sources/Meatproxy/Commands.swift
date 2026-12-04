@@ -66,6 +66,7 @@ extension AppModel {
                        menu: .view, menuTitle: statusLayer ? "Hide Status Layer" : "Show Status Layer", shortcut: KeyboardShortcut("l", modifiers: .command)) { [weak self] in guard let self else { return }; self.setStatusLayer(!self.statusLayer) },
             AppCommand(id: "show.terminal", title: terminalShown ? "Hide the terminal" : "Terminal", icon: "terminal", group: .show, keys: "⌘J",
                        menu: .view, menuTitle: terminalShown ? "Hide Terminal" : "Show Terminal", shortcut: KeyboardShortcut("j", modifiers: .command)) { [weak self] in self?.terminals.toggle() },
+            AppCommand(id: "show.costs", title: "Costs", detail: "What all work cost at API list price, per model", icon: "star", group: .show) { [weak self] in self?.openCosts() },
             AppCommand(id: "show.settings", title: "Settings", icon: "gear", group: .show, keys: "⌘,") { [weak self] in self?.settingsOpen = true },
             AppCommand(id: "show.commands", title: "Help", detail: "Every key, and the field guide", icon: "help", group: .show, keys: "?",
                        menu: .help, menuTitle: "Keys") { [weak self] in self?.openHelp(.keys) },
@@ -129,12 +130,13 @@ extension AppModel {
     func openProjectSettings(_ root: String) { settingsPage = "project:" + root; settingsOpen = true }
 
     /// The plain keys (N, Esc, 1, 2, ?) are free: no text field, terminal or sheet takes typing now.
-    var plainKeysFree: Bool { !(typing || terminalShown || overlayOpen || settingsOpen) }
+    var plainKeysFree: Bool { !(typing || terminalShown || overlayOpen || settingsOpen || costOpen) }
 
     // what the menu bar, the HUD and ⌘K do alike; from the menu bar they also close Settings, which hides the HUD
     func goCampus() { settingsOpen = false; controller.showOrbit(false); controller.focusBuilding(nil) }
     func goServerRoom() { settingsOpen = false; controller.showOrbit(false); controller.focusBuilding("engine") }
     func goNext() { settingsOpen = false; nextPulse += 1; nextPressed += 1; controller.nextWaiting() }
+    func openCosts() { settingsOpen = false; paletteOpen = false; commandsOpen = false; factoryPickerOpen = false; costOpen = true }
     func toggleSearch() { settingsOpen = false; commandsOpen = false; factoryPickerOpen = false; paletteOpen.toggle() }
     func openHelp(_ tab: HelpTab) { settingsOpen = false; paletteOpen = false; factoryPickerOpen = false; helpTab = tab; commandsOpen = true }
 

@@ -112,6 +112,106 @@ import FactoryCore
         #expect(c?.unpricedTokens == 500)
     }
 
+    // MARK: W-001, the cost overview per model
+
+    private func codexFile(_ home: URL, model: String, input: Int, output: Int) throws {
+        let f = DateFormatter(); f.dateFormat = "yyyy/MM/dd"
+        let file = home.appendingPathComponent(".codex/sessions/\(f.string(from: Date()))/rollout-\(UUID().uuidString).jsonl")
+        let count: [String: Any] = ["type": "event_msg", "timestamp": stamp, "payload": ["type": "token_count", "info": [
+            "total_token_usage": ["input_tokens": input, "cached_input_tokens": 0, "cache_write_input_tokens": 0, "output_tokens": output],
+            "last_token_usage": ["input_tokens": 1000]]]]
+        try write([["type": "session_meta", "timestamp": stamp, "payload": ["cwd": "/demo/harbor-api"]],
+                   ["type": "turn_context", "timestamp": stamp, "payload": ["cwd": "/demo/harbor-api", "model": model]], count], to: file)
+    }
+
+    @Test func overviewSumsPerModelForClaudeAndCodex() throws {
+        let home = try tempHome()
+        let a = home.appendingPathComponent(".claude/projects/-demo-shopfront/aaaaaaaa-0000-0000-0000-000000000010.jsonl")
+        let b = home.appendingPathComponent(".claude/projects/-demo-tide/aaaaaaaa-0000-0000-0000-000000000011.jsonl")
+        // two folders, one model: it is one row; "[1m]" is the same model
+        try write([claudeMessage("a1", output: 1_000_000), claudeMessage("a2", model: "claude-sonnet-5-5", output: 1_000_000)], to: a)
+        try write([claudeMessage("b1", model: "claude-opus-5-5[1m]", output: 500_000)], to: b)
+        try codexFile(home, model: "gpt-6.1-sol", input: 100_000, output: 10_000)
+        let ledger = CostLedger(home: home, store: nil)
+        ledger.update()
+        let o = ledger.overview()
+        // Opus 5.5: 20 + 10; Sonnet 5.5: 10; GPT-6.1 Sol: 0.2 + 0.1
+        #expect(o.weekModels.map(\.name) == ["Opus 5.5", "Sonnet 5.5", "GPT-6.1 Sol"])
+        #expect(abs(o.weekModels[0].usd - 30) < 1e-9)
+        #expect(abs(o.weekModels[1].usd - 10) < 1e-9)
+        #expect(abs(o.weekModels[2].usd - 0.3) < 1e-9)
+        #expect(abs(o.week - 40.3) < 1e-9 && abs(o.today - 40.3) < 1e-9 && abs(o.month - 40.3) < 1e-9)
+        #expect(abs(o.weekModels[0].share(of: o.week) - 30 / 40.3) < 1e-9)
+        // the per-model rows add up to the per-floor sums
+        let floors = ledger.costs { c, _ in c }.values.reduce(0) { $0 + $1.month }
+        #expect(abs(floors - o.month) < 1e-9)
+    }
+
+    @Test func weekAndMonthWindows() throws {
+        let home = try tempHome()
+        try write([claudeMessage("w1", output: 1_000_000)],
+                  to: home.appendingPathComponent(".claude/projects/-demo-shopfront/aaaaaaaa-0000-0000-0000-000000000012.jsonl"))
+        let ledger = CostLedger(home: home, store: nil)
+        ledger.update()
+        let now = Date()
+        func overview(daysLater d: Double) -> CostOverview { ledger.overview(now: now.addingTimeInterval(d * 86_400)) }
+        #expect(abs(overview(daysLater: 0).today - 20) < 1e-9)
+        // 6 days on it is still in the week, 7 days on only in the month, 30 days on in neither
+        #expect(abs(overview(daysLater: 6).week - 20) < 1e-9)
+        #expect(overview(daysLater: 7).today == 0 && overview(daysLater: 7).week == 0 && overview(daysLater: 7).weekModels.isEmpty)
+        #expect(abs(overview(daysLater: 7).month - 20) < 1e-9 && overview(daysLater: 7).monthModels.count == 1)
+        #expect(overview(daysLater: 30).month == 0 && overview(daysLater: 30).monthModels.isEmpty)
+    }
+
+    @Test func unpricedModelsCountTokensNotDollars() throws {
+        let home = try tempHome()
+        try write([claudeMessage("u1", model: "claude-future-9", output: 500), claudeMessage("u2", output: 1_000_000)],
+                  to: home.appendingPathComponent(".claude/projects/-demo-tide/aaaaaaaa-0000-0000-0000-000000000013.jsonl"))
+        try codexFile(home, model: "", input: 2_000, output: 0)
+        let ledger = CostLedger(home: home, store: nil)
+        ledger.update()
+        let o = ledger.overview()
+        #expect(abs(o.week - 20) < 1e-9)
+        #expect(o.unpricedWeek == 2_500 && o.unpricedMonth == 2_500)
+        let future = o.weekModels.first { $0.name == "claude-future-9" }
+        #expect(future?.isUnpriced == true && future?.usd == 0 && future?.tokens == 500)
+        #expect(o.weekModels.first { $0.name == "unknown" }?.isUnpriced == true)
+        #expect(o.weekModels.first?.name == "Opus 5.5")
+    }
+
+    @Test func aStoreFromBeforePerModelSumsIsReadAgainWithoutDoubleCounting() throws {
+        let home = try tempHome(), store = home.appendingPathComponent("ledger.json")
+        let file = home.appendingPathComponent(".claude/projects/-demo-tide/aaaaaaaa-0000-0000-0000-000000000014.jsonl")
+        try write([claudeMessage("m1", output: 1_000_000)], to: file)
+        let size = try FileManager.default.attributesOfItem(atPath: file.path)[.size] as! NSNumber
+        // version 1: per-day totals only, and the file already read to its end
+        let day = CostLedger.dayKey(Date())
+        let old: [String: Any] = ["version": 1, "files": [file.path: [
+            "offset": size, "size": size, "codex": false, "cwd": "/demo/tide", "totals": [String: Int](),
+            "days": [day: ["usd": 20.0, "tokens": 1_000_000, "unpricedTokens": 0]]]]]
+        try JSONSerialization.data(withJSONObject: old).write(to: store)
+        let ledger = CostLedger(home: home, store: store)
+        // before the first pass the old history still answers
+        #expect(abs((ledger.costs { _, _ in "t" }["t"]?.month ?? 0) - 20) < 1e-9)
+        #expect(ledger.overview().monthModels.isEmpty)
+        ledger.update()
+        // after it the file is read again: the per-day and per-model sums agree and nothing is counted twice
+        #expect(abs((ledger.costs { _, _ in "t" }["t"]?.month ?? 0) - 20) < 1e-9)
+        #expect(abs(ledger.overview().month - 20) < 1e-9 && ledger.overview().monthModels.first?.name == "Opus 5.5")
+        // and the new store reloads with its per-model sums, not read again
+        let again = CostLedger(home: home, store: store)
+        #expect(abs(again.overview().month - 20) < 1e-9)
+        again.update()
+        #expect(abs(again.overview().month - 20) < 1e-9)
+    }
+
+    @Test func modelNames() {
+        #expect(ApiPrices.displayName(ApiPrices.modelKey("claude-opus-5-5")) == "Opus 5.5")
+        #expect(ApiPrices.displayName(ApiPrices.modelKey("claude-haiku-4-5-20251001")) == "Haiku 4.5")
+        #expect(ApiPrices.displayName(ApiPrices.modelKey("gpt-5.3-codex")) == "GPT-5.3 Codex")
+        #expect(ApiPrices.displayName(ApiPrices.modelKey("Some-New-Model")) == "some-new-model")
+    }
+
     @Test func formatsDollars() {
         #expect(ProjectCost.format(0) == "$0")
         #expect(ProjectCost.format(0.004) == "<$0.01")

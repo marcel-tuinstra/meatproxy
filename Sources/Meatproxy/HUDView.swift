@@ -31,6 +31,10 @@ struct HUDView: View {
             // while the campus is first built, the window is the loading screen alone: no HUD over it
             // under Settings it stays, dimmed and asleep, as under every sheet: faint, so its cards never look clickable.
             // Text size Larger draws it again (.id), so every text takes the new size
+            // W-001: a click beside the cost panel closes it (the panel itself hangs off the meter in the HUD)
+            if model.costOpen && !loading && !sheetOpen {
+                Color.clear.ignoresSafeArea().contentShape(Rectangle()).onTapGesture { model.costOpen = false }
+            }
             if !loading {
                 hud.allowsHitTesting(!model.settingsOpen).opacity(model.settingsOpen ? 0.35 : 1)
                     .disabled(sheetOpen).accessibilityHidden(sheetOpen)
@@ -91,6 +95,7 @@ struct HUDView: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: model.settingsOpen)
         .animation(reduceMotion ? nil : Motion.arrive, value: loading)
         .onChange(of: loading, initial: true) { _, now in if !now { hudShown = true } }
+        .onChange(of: sheetOpen) { _, now in if now { model.costOpen = false } }
         .background(WindowShot.active ? Color.clear : Color.ink)
         .task { await runShotActions() }
         // the free area between the panels, for the world to frame things in (Shell's measures, the drawer's height)
@@ -123,6 +128,7 @@ struct HUDView: View {
             HStack(alignment: .top, spacing: Shell.gap) {
                 LocationPlate().padding(.leading, Shell.lightsInset).arrive(hudShown, from: .top, order: 0)
                 Spacer(minLength: 0)
+                CostMeter().arrive(hudShown, from: .top, order: 0)
                 Toolbar().arrive(hudShown, from: .top, order: 0)
             }
             .frame(height: Shell.bar)
