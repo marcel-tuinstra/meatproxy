@@ -201,6 +201,68 @@ struct HeartbeatGuardTests {
     }
     private let ok: HeartbeatRunner.Resolve = { _ in HeartbeatRunner.Launch(executable: URL(fileURLWithPath: "/usr/bin/true"), arguments: []) }
 
+    // MARK: runs a day (W-003): a finite cap, or 0 for unlimited
+
+    private func runs(_ n: Int, reason: WakeReason = .ciFailed(repo: "app", run: "1"), day: Date) -> [HeartbeatRun] {
+        (0..<n).map { i in
+            let t = day.addingTimeInterval(3600 + Double(i) * 60)
+            return HeartbeatRun(started: t, ended: t.addingTimeInterval(30), reason: reason, outcome: .ok)
+        }
+    }
+    private func blockWith(cap: Int, runs rs: [HeartbeatRun], runNow: Bool = false, day: Date, cost: Double? = nil, pauseAll: Bool = false) throws -> Block? {
+        let center = HeartbeatCenter(runner: HeartbeatRunner(folder: try tempDir(), resolve: ok))
+        var hb = Heartbeat(paused: false); hb.runsPerDay = cap; hb.cooldownMinutes = 10
+        if let cost { hb.maxCostPerDay = 5; center.costToday = { _ in cost } }
+        return center.block("/demo/a", hb, pauseAll: pauseAll, runs: rs, runNow: runNow, now: day.addingTimeInterval(12 * 3600))
+    }
+
+    @Test func unlimitedNeverHitsTheDailyCap() throws {
+        let day = Calendar.current.startOfDay(for: Date())
+        #expect(try blockWith(cap: 0, runs: runs(200, day: day), day: day) == nil)
+        #expect(try blockWith(cap: 5, runs: runs(5, day: day), day: day) == .dailyCap(5))
+    }
+
+    @Test func unlimitedKeepsTheOtherGuards() throws {
+        let day = Calendar.current.startOfDay(for: Date())
+        #expect(try blockWith(cap: 0, runs: runs(3, day: day), day: day, cost: 9) == .costCap(spent: 9, cap: 5))
+        #expect(try blockWith(cap: 0, runs: runs(3, day: day), day: day, pauseAll: true) == .allPaused)
+        // a run that ended a minute ago: the time between runs still applies
+        let recent = HeartbeatRun(started: day.addingTimeInterval(12 * 3600 - 90), ended: day.addingTimeInterval(12 * 3600 - 60), reason: .ciFailed(repo: "app", run: "2"), outcome: .ok)
+        if case .coolingDown? = try blockWith(cap: 0, runs: [recent], day: day) {} else { Issue.record("no cooldown") }
+    }
+
+    @Test func aFiniteCapStillBlocksAtNAndRunNowIsFree() throws {
+        let day = Calendar.current.startOfDay(for: Date())
+        #expect(try blockWith(cap: 10, runs: runs(9, day: day), day: day) == nil)
+        #expect(try blockWith(cap: 10, runs: runs(10, day: day), day: day) == .dailyCap(10))
+        // Run now neither waits for the cap nor counts toward it
+        #expect(try blockWith(cap: 10, runs: runs(10, day: day), runNow: true, day: day) == nil)
+        #expect(try blockWith(cap: 10, runs: runs(9, reason: .runNow, day: day), day: day) == nil)
+    }
+
+    @Test func aNegativeStoredValueBlocksLikeZeroDidBefore() throws {
+        let day = Calendar.current.startOfDay(for: Date())
+        #expect(try blockWith(cap: -1, runs: [], day: day) == .dailyCap(-1))
+    }
+
+    @Test func runsADayDefaultsAndStoredValuesDecode() throws {
+        #expect(Heartbeat().runsPerDay == 5)
+        #expect(Heartbeat.runsPerDayOptions == [5, 10, 20, 50, 0])
+        for n in [3, 6, 12, 0] {
+            let hb = try JSONDecoder().decode(Heartbeat.self, from: Data(#"{"runsPerDay":\#(n)}"#.utf8))
+            #expect(hb.runsPerDay == n)
+            #expect(!Heartbeat.runsPerDayOptions.contains(n) || n == 0)
+        }
+        #expect(try JSONDecoder().decode(Heartbeat.self, from: Data("{}".utf8)).runsPerDay == 5)
+    }
+
+    @Test func theTextsSayNoDailyLimitForUnlimited() {
+        var hb = Heartbeat()
+        #expect(hb.runsTodayText(3) == "3 of 5 runs today" && hb.runsLimitText == "5 runs")
+        hb.runsPerDay = 0
+        #expect(hb.runsTodayText(3) == "3 runs today · no daily limit" && hb.runsLimitText == "no daily limit")
+    }
+
     @Test func aProviderThatIsDownHoldsItsFactoriesOnly() throws {
         let p = try tempDir()
         let center = HeartbeatCenter(runner: HeartbeatRunner(folder: try tempDir(), resolve: ok))
@@ -328,7 +390,7 @@ struct HeartbeatGuardTests {
         let json = #"{"projects":[{"root":"/demo/a","pinned":true,"factory":true,"heartbeat":{"days":"everyDay","times":["09:00"]}}]}"#
         let s = try JSONDecoder().decode(ProjectSettings.self, from: Data(json.utf8))
         let hb = try #require(s.entry("/demo/a")?.heartbeat)
-        #expect(hb.days == .everyDay && hb.runsPerDay == 6 && hb.cooldownMinutes == 20 && hb.maxTurns == 60 && !s.pauseAll)
+        #expect(hb.days == .everyDay && hb.runsPerDay == 5 && hb.cooldownMinutes == 20 && hb.maxTurns == 60 && !s.pauseAll)
     }
 }
 
