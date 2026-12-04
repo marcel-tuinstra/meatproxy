@@ -59,8 +59,9 @@ public final class CampusScene: WorldScene {
     private let poofLayer = SKNode()
     /// the campus's own people (D84), each with its loop of poses and a phase of its own
     private var locals: [(node: SKSpriteNode, shadow: SKNode?, npc: CampusArt.Npc, figure: Figure, loop: [IdleMotion.Step], phase: Double)] = []
-    /// what moves by itself (D84): ducks, birds, squirrels, the balloon and the clouds, from where the art put them
-    private var ambient: [(node: SKNode, kind: String, base: CGPoint, phase: Double)] = []
+    /// what moves by itself (D84): ducks, birds, squirrels, the balloon, the clouds and the islets round the island, from
+    /// where (and at which depth) the art put them
+    private var ambient: [(node: SKNode, kind: String, base: CGPoint, z: CGFloat, phase: Double)] = []
     /// what moves in a poof, run by the campus's own clock (its steps are at most 0.1 s, so the repaint's long frame
     /// cannot skip half of it)
     private struct Poof {
@@ -180,6 +181,7 @@ public final class CampusScene: WorldScene {
         placeWalkers(figures, fresh: first)
         placeLocals(art, npcFigures)
         collectAmbient()
+        addFountainWater()
         placeDevOpsNodes()
         placeMine()
         // the island fills the view and runs out of it (A4): its top with the towers, a little cropped at the sides
@@ -213,6 +215,8 @@ public final class CampusScene: WorldScene {
         case "wave": return [("wave", "happy", 0.6), ("idle", "happy", 0.5), ("wave", "happy", 0.6), ("idle", "calm", 3.2)]
         case "read": return [("read", "calm", 3.4), ("idle", "calm", 1.0), ("read", "calm", 2.6), ("mug", "tired", 1.4)]
         case "point": return [("point", "calm", 1.4), ("idle", "calm", 1.4), ("wave", "happy", 0.6), ("idle", "calm", 2.0)]
+        // waiting at the food truck: looking at the board, ordering, pointing at what they want, a happy wait
+        case "idle": return [("idle", "calm", 2.6), ("ask", "wait", 1.6), ("point", "calm", 1.0), ("idle", "happy", 2.4), ("mug", "tired", 1.8)]
         default: return [(n.pose, n.mood, 3), ("idle", "calm", 2)]
         }
     }
@@ -232,16 +236,29 @@ public final class CampusScene: WorldScene {
         }
     }
 
-    /// The art's animals, the balloon and the clouds, found by their names, each from where it was drawn.
+    /// The art's animals, the balloon, the clouds and the islets, found by their names, each from where it was drawn.
+    /// A squirrel on a trunk climbs ("climber"), one on the ground darts the way it faces ("squirrel:SW", "squirrel:SE");
+    /// the plaza's pigeons walk and peck ("pigeon"); the other birds perch.
     private func collectAmbient() {
         ambient = []
         for n in content.children {
             guard let name = n.name else { continue }
-            let kind = ["duck:", "bird:", "flyer:", "squirrel:", "cloud:"].first { name.hasPrefix($0) }.map { String($0.dropLast()) } ?? (name == "balloon" ? "balloon" : nil)
+            var kind = ["duck:", "bird:", "flyer:", "squirrel:", "cloud:", "islet:"].first { name.hasPrefix($0) }.map { String($0.dropLast()) } ?? (name == "balloon" ? "balloon" : nil)
+            if name.hasPrefix("squirrel:trunk:") { kind = "climber" }
+            else if name.hasPrefix("squirrel:SE:") { kind = "squirrel:SE" }
+            else if name.hasPrefix("squirrel:") { kind = "squirrel:SW" }
+            else if name.hasPrefix("bird:plaza:") { kind = "pigeon" }
             guard let kind else { continue }
             var rng = SeededRandom(name)
-            ambient.append((n, kind, n.position, Double(rng.range(0, 40))))
+            ambient.append((n, kind, n.position, n.zPosition, Double(rng.range(0, 40))))
         }
+    }
+
+    /// A sprite (anchored top left) turned to face the other way, in place.
+    private func face(_ n: SKNode, flipped: Bool, at p: CGPoint) {
+        let w = (n as? SKSpriteNode)?.size.width ?? 0
+        n.xScale = flipped ? -1 : 1
+        n.position = CGPoint(x: p.x + (flipped ? w : 0), y: p.y)
     }
 
     /// One clock for all of them: ducks paddle small loops and bob, perched birds hop now and then, birds in the sky
@@ -253,11 +270,56 @@ public final class CampusScene: WorldScene {
             switch a.kind {
             case "duck":
                 a.node.position = CGPoint(x: a.base.x + CGFloat(cos(x * 0.35)) * 5 * u, y: a.base.y + CGFloat(sin(x * 0.35)) * 2.5 * u + CGFloat(sin(x * 2.1)) * 0.4 * u)
-            case "bird", "squirrel":
-                // a hop every few seconds: up and back down in a quarter second
-                let period = a.kind == "bird" ? 4.5 : 6.0, k = x.truncatingRemainder(dividingBy: period)
-                let hop = k < 0.28 ? CGFloat(sin(k / 0.28 * .pi)) * (a.kind == "bird" ? 3 : 2) * u : 0
-                a.node.position = CGPoint(x: a.base.x, y: a.base.y + hop)
+            case "bird":
+                // a hop every few seconds; now and then off for a short flight round its perch, over everything, wings
+                // beating, and back
+                let f = x.truncatingRemainder(dividingBy: 26)
+                if f < 4 {
+                    let s = f / 4, r = CGFloat(sin(s * .pi))
+                    a.node.position = CGPoint(x: a.base.x + CGFloat(sin(s * 2 * .pi)) * 18 * u, y: a.base.y + r * 26 * u)
+                    a.node.yScale = 1 - 0.4 * CGFloat(abs(sin(x * 14))) * r
+                    a.node.zPosition = 2900
+                } else {
+                    let k = x.truncatingRemainder(dividingBy: 4.5)
+                    let hop = k < 0.28 ? CGFloat(sin(k / 0.28 * .pi)) * 3 * u : 0
+                    a.node.position = CGPoint(x: a.base.x, y: a.base.y + hop); a.node.yScale = 1; a.node.zPosition = a.z
+                }
+            case "pigeon":
+                // a few steps round a small loop, then a while pecking at the paving
+                let period = 7.0, k = x.truncatingRemainder(dividingBy: period), lap = (x / period).rounded(.down)
+                let walk = min(k, 2.6) / 2.6, ang = (lap + walk) * 1.4
+                let p = CGPoint(x: a.base.x + CGFloat(cos(ang) - 1) * 7 * u, y: a.base.y + CGFloat(sin(ang)) * 3.5 * u)
+                let peck = k > 2.6 && sin((k - 2.6) * 11) > 0.55 ? -1.4 * u : (k < 2.6 && Int(k / 0.18) % 2 == 0 ? 0.6 * u : 0)
+                face(a.node, flipped: sin(ang) > 0, at: CGPoint(x: p.x, y: p.y + peck))
+            case "squirrel:SW", "squirrel:SE":
+                // a dart the way it faces, hopping; a sit; a dart back, turned round; a sit (and a hop now and then)
+                let period = 9.0, k = x.truncatingRemainder(dividingBy: period), dx: CGFloat = a.kind == "squirrel:SE" ? 1 : -1
+                var out: CGFloat = 0, back = false
+                switch k {
+                case ..<0.9: out = CGFloat(k / 0.9)
+                case ..<4.5: out = 1
+                case ..<5.4: out = 1 - CGFloat((k - 4.5) / 0.9); back = true
+                default: out = 0
+                }
+                let moving = k < 0.9 || (k >= 4.5 && k < 5.4)
+                let hop = moving ? CGFloat(abs(sin(k * 3 * .pi / 0.9))) * 2.4 * u : (k.truncatingRemainder(dividingBy: 3) < 0.25 ? CGFloat(sin(k.truncatingRemainder(dividingBy: 3) / 0.25 * .pi)) * 2 * u : 0)
+                // 0.7 of a tile: 11 art units across, 5.6 down the screen
+                face(a.node, flipped: back, at: CGPoint(x: a.base.x + dx * out * 11 * u, y: a.base.y - out * 5.6 * u + hop))
+            case "climber":
+                // up its trunk in short spurts, a look round, and down again head first
+                let period = 11.0, k = x.truncatingRemainder(dividingBy: period)
+                var up: CGFloat = 0
+                switch k {
+                case ..<1.6: up = CGFloat(k / 1.6)
+                case ..<5: up = 1
+                case ..<5.8: up = 1 - CGFloat((k - 5) / 0.8)
+                default: up = 0
+                }
+                let wiggle = (k < 1.6 || (k >= 5 && k < 5.8)) ? CGFloat(sin(k * 30)) * 0.5 * u : 0
+                a.node.position = CGPoint(x: a.base.x + wiggle, y: a.base.y + up * 9 * u)
+            case "islet":
+                // the little islands float: a slow bob, each in its own time
+                a.node.position = CGPoint(x: a.base.x, y: a.base.y + CGFloat(sin(x * 0.55)) * 3 * u)
             case "flyer":
                 a.node.position = CGPoint(x: a.base.x + CGFloat(cos(x * 0.18)) * 26 * u, y: a.base.y + CGFloat(sin(x * 0.18)) * 9 * u + CGFloat(sin(x * 0.9)) * 2 * u)
                 a.node.yScale = 1 - 0.35 * CGFloat(abs(sin(x * 5)))
@@ -681,6 +743,47 @@ public final class CampusScene: WorldScene {
                 onEffect?("smoke", "Smoke from the chimney", "A factory works in this tower; more smoke while its CEO runs.")
             }
         }
+    }
+
+    /// The plaza fountain's water (A3): droplets along the jets you see (the two at the front; the column hides the
+    /// others), and the food truck's roof vent steaming. They pause with the chimneys.
+    private func addFountainWater() {
+        guard let art else { return }
+        let fz = content.childNode(withName: "fountain")?.zPosition ?? 0
+        for jet in art.jets.prefix(2) where jet.count == 2 {
+            let a = scenePoint(jet[0]), b = scenePoint(jet[1])
+            let t: CGFloat = 0.6, g = 70 * px
+            let vx = (b.x - a.x) / t, vy = (b.y - a.y + 0.5 * g * t * t) / t
+            let e = SKEmitterNode()
+            e.particleTexture = Self.glowTexture
+            e.particleBirthRate = 30; e.particleLifetime = t
+            e.emissionAngle = atan2(vy, vx); e.emissionAngleRange = 0.05
+            e.particleSpeed = hypot(vx, vy); e.particleSpeedRange = hypot(vx, vy) * 0.06
+            e.yAcceleration = -g
+            e.particleSize = CGSize(width: 2.2 * px, height: 2.2 * px)
+            e.particleColor = artNight ? SKColor(red: 0.55, green: 0.7, blue: 0.9, alpha: 1) : SKColor(red: 0.88, green: 0.97, blue: 1, alpha: 1)
+            e.particleColorBlendFactor = 1; e.particleAlpha = 0.9; e.particleAlphaSpeed = -0.6
+            e.position = a
+            emitterHolder(z: fz + 0.05).addChild(e); e.advanceSimulationTime(1)
+            chimneys.append(e)
+        }
+        for v in art.vents {
+            let e = Self.smoke(busy: false, px: px)
+            // white puffs that stay together a little longer than a chimney's, rising more than drifting
+            e.particleBirthRate = 4; e.particleLifetime = 2.6; e.particleScale = 0.75; e.particleScaleSpeed = 0.35
+            e.particleAlpha = 0.95; e.particleAlphaSpeed = -0.32; e.xAcceleration = 0.5 * px
+            e.particleColor = SKColor(white: 1, alpha: 1)
+            e.position = scenePoint(v.at)
+            // just over what it sits on
+            emitterHolder(z: (content.childNode(withName: v.on)?.zPosition ?? 3480) + 0.5).addChild(e); e.advanceSimulationTime(4)
+            chimneys.append(e)
+            explain(e, ("Taco Byte", "The food truck is open: lunch on the plaza"))
+        }
+    }
+
+    /// A node at a depth in the campus to hold an emitter (an emitter straight in `content` draws no particles).
+    private func emitterHolder(z: CGFloat) -> SKNode {
+        let n = SKNode(); n.zPosition = z; content.addChild(n); return n
     }
 
     /// Soft grey puffs that rise, drift and fade: a factory at work.

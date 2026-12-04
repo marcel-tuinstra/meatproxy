@@ -343,6 +343,9 @@ public struct CampusArt {
         public var cartRun: [(i: CGFloat, j: CGFloat, z: CGFloat)]
     }
     public var mine: Mine? = nil
+    /// the plaza fountain's jets, each from where it leaves the column to where it lands (art units), and the roof vents
+    /// that steam (the food truck's: where, and the object it sits on)
+    public var jets: [[CGPoint]] = [], vents: [(at: CGPoint, on: String)] = []
     public struct Rack { public var c: Int, r: Int, pts: [CGPoint] }
     public var storeys: [Storey], fountain: CGPoint
     /// what you can click, in tiles: "building:claude", "building:chatgpt", "building:engine", "fountain"
@@ -371,6 +374,8 @@ public struct CampusArt {
         hits = ((d["hits"] as? [String: [[Any]]]) ?? [:]).mapValues { list in
             list.compactMap { b in let v = b.map(num); return v.count >= 5 ? (CGRect(x: v[0], y: v[1], width: v[2] - v[0], height: v[3] - v[1]), v[4], v.count > 5 ? v[5] : 0) : nil }
         }
+        jets = ((d["jets"] as? [[Any]]) ?? []).map { $0.map(point) }
+        vents = ((d["vents"] as? [[String: Any]]) ?? []).map { (point($0["at"]), $0["on"] as? String ?? "") }
         if let m = d["mine"] as? [String: Any] {
             func spot(_ a: Any?) -> MineSpot? {
                 guard let s = a as? [String: Any], let name = s["name"] as? String else { return nil }
