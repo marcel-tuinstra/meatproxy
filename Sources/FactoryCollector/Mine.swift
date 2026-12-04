@@ -194,10 +194,16 @@ public enum MineRoom {
         You are the miner of Meatproxy's mine. Meatproxy started this run; nobody is watching it. You can only read files \
         in this folder, and you change nothing: your answer is the JSON the schema asks for.
         Read digest/\(day).md. It holds excerpts of a week of the user's coding-agent sessions (what they typed, the end \
-        of what the agent said just before, tool errors), the instruction files those agents follow, and the lessons \
-        already proposed.
-        Find corrections the user gives again and again: the same kind of instruction, complaint or reminder in at least \
-        two different sessions, which the instruction files do not cover yet, or cover in a way the agents keep missing. \
+        of what the agent said just before, tool errors, and a friction line where the agent got stuck), the \
+        instruction files those agents follow, and the lessons already proposed.
+        Look for two things, each seen in at least two different sessions:
+        1. Corrections the user gives again and again: the same kind of instruction, complaint or reminder, which the \
+        instruction files do not cover yet, or cover in a way the agents keep missing.
+        2. Friction: where the agents got stuck or worked clumsily. The same command or edit failing again and again, \
+        going in circles until the user interrupted, long stretches of work that ended in a correction, context running \
+        full, or a fact they had to find out the hard way each time (the command that builds or tests, where something \
+        lives, a tool or step that does not work here). Propose the instruction that would have spared it: the command \
+        that works, a step to take first, something never to try.
         Propose at most \(maxProposals) changes to those files, the most useful first. For each:
         - title: the rule itself, short and imperative, in English;
         - target: one path from the digest's list of instruction files, exactly as written there; the most specific file \
@@ -206,14 +212,15 @@ public enum MineRoom {
         - remove: lines of that file that become redundant or contradict it, exactly as they are there, else empty;
         - signal: a few words that name the correction, to count it in later weeks;
         - evidence: at least two different sessions by their id (S-03), each with a short quote (at most 200 \
-        characters) of what the user said;
+        characters) of what the user said, or of the error or friction line that shows where the agent got stuck;
         - why: two or three sentences.
         Never propose a change to tests, hooks, settings, permissions, a factory's mandate or this mine, and never put a \
         secret, a token or personal data in a proposal. Skip anything listed under Lessons, whatever its status. Propose \
         nothing rather than something weak: an empty list is a fine answer.
         For every lesson listed as accepted, count in how many sessions of this digest the user had to give that \
         correction again (0 when it did not come back), and return it under recurrence by its id.
-        summary: one sentence on what you found.
+        summary: one or two sentences on what you found, corrections and friction both (and, when you propose nothing, \
+        where agents got stuck most even if it did not come back often enough).
         """
     }
 

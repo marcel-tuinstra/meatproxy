@@ -19,7 +19,7 @@ struct MineCard: View {
                 }
                 Text(Self.status(settings, state: st, ledger: ledger)).font(.s13).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
                 Text(st.running ? "Digging now: it reads this week's digest and writes what it finds as proposals."
-                                : "Reads a week of your sessions in your factories and saved projects, and proposes at most \(settings.maxProposals) changes to your agents' instructions, each with its evidence. Nothing changes without your yes.")
+                                : "Reads a week of your sessions in your factories and saved projects for corrections you keep giving and places where agents got stuck, and proposes at most \(settings.maxProposals) changes to your agents' instructions, each with its evidence. Nothing changes without your yes.")
                     .font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Button { model.digNow() } label: { SpelLabel(st.running ? "Digging" : "Dig now", icon: "play") }

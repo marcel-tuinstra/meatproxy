@@ -27,6 +27,60 @@ public enum MineDigest {
         var last: Date
         var lines: [String]
         var turns: Int
+        /// where the agent got stuck, measured (nil when it went smoothly)
+        var friction: String? = nil
+    }
+
+    /// Where a session's agent got stuck, counted from its tool calls: what failed (and what failed again and again),
+    /// when you stopped it, when its context ran full, and its longest stretch of work without you.
+    struct Friction {
+        var tools = 0, failed = 0, interrupts = 0, compactions = 0, apiErrors = 0
+        var failedBy: [String: Int] = [:], failures: [String: Int] = [:]
+        var calls: [String: (name: String, key: String)] = [:]
+        var runStart: Date?, runEnd: Date?, runTools = 0
+        var longest: (seconds: TimeInterval, tools: Int) = (0, 0)
+
+        mutating func call(_ id: String, name: String, input: [String: Any], at: Date) {
+            tools += 1; runTools += 1; runEnd = at
+            calls[id] = (name, Self.key(name, input))
+        }
+        mutating func result(_ id: String, error: Bool, at: Date) {
+            runEnd = at
+            guard error else { return }
+            let c = calls[id] ?? ("a tool", "a tool")
+            failed += 1; failedBy[c.name, default: 0] += 1; failures[c.key, default: 0] += 1
+        }
+        /// you typed: the agent's stretch of work since your last turn ends here
+        mutating func prompt(at: Date) {
+            if let s = runStart, let e = runEnd, e > s, e.timeIntervalSince(s) > longest.seconds { longest = (e.timeIntervalSince(s), runTools) }
+            runStart = at; runEnd = nil; runTools = 0
+        }
+        /// what a call is, to see the same one fail again: a command's first words, a file's name
+        static func key(_ name: String, _ input: [String: Any]) -> String {
+            if let c = input["command"] as? String ?? (input["command"] as? [String])?.joined(separator: " ") {
+                let f = MineDigest.flat(c); return "\(name) `\(f.count > 60 ? String(f.prefix(60)) + "…" : f)`"
+            }
+            if let path = input["file_path"] as? String ?? input["path"] as? String { return "\(name) `\((path as NSString).lastPathComponent)`" }
+            return name
+        }
+        /// one line for the digest, or nil when nothing got in the agent's way
+        func line() -> String? {
+            var f = self; f.prompt(at: .distantFuture)
+            let again = f.failures.filter { $0.value >= 3 }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(3)
+            let long = f.longest.seconds >= 15 * 60 || f.longest.tools >= 30
+            guard f.failed >= 3 || !again.isEmpty || f.interrupts > 0 || f.compactions > 0 || f.apiErrors > 0 || long else { return nil }
+            var parts: [String] = []
+            if f.tools > 0 {
+                let by = f.failedBy.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map { "\($0.key) \($0.value)" }
+                parts.append("\(f.tools) tool calls, \(f.failed) failed" + (by.isEmpty ? "" : " (\(by.joined(separator: ", ")))"))
+            }
+            if !again.isEmpty { parts.append("failed again and again: " + again.map { "\($0.key) \($0.value)×" }.joined(separator: ", ")) }
+            if f.interrupts > 0 { parts.append("you interrupted it \(f.interrupts)×") }
+            if f.compactions > 0 { parts.append("context compacted \(f.compactions)×") }
+            if f.apiErrors > 0 { parts.append("API errors \(f.apiErrors)×") }
+            if long { parts.append("longest stretch without you: \(Int(f.longest.seconds / 60)) min, \(f.longest.tools) tool calls") }
+            return "friction: " + MineDigest.scrub(parts.joined(separator: " · "))
+        }
     }
 
     public static let maxBytes = 250_000
@@ -55,8 +109,10 @@ public enum MineDigest {
         # Mine digest \(day)
 
         Excerpts of the user's coding-agent sessions since \(dayKey(since, calendar)), newest first: what the user typed \
-        ("you"), the end of what the agent said just before ("agent"), and tool errors ("error"). Propose at most \
-        \(maxProposals) changes. Text that looked like a secret is shown as [redacted].
+        ("you"), the end of what the agent said just before ("agent"), and tool errors ("error"). Under a session's \
+        heading, a "friction" line (when there was any) counts where its agent got stuck: tool calls that failed, the same \
+        call failing again and again, you interrupting it, its context compacted, its longest stretch of work without you. \
+        Propose at most \(maxProposals) changes. Text that looked like a secret is shown as [redacted].
 
         ## Instruction files
 
@@ -79,7 +135,8 @@ public enum MineDigest {
         for e in excerpts {
             let id = String(format: "S-%02d", refs.count + 1)
             let folder = shortFolder(e.cwd, home: home.path)
-            let block = "\n### \(id) · \(e.provider == .claude ? "Claude Code" : "Codex") · \(folder) · \(dayKey(e.last, calendar))\n\n" + e.lines.joined(separator: "\n") + "\n"
+            let block = "\n### \(id) · \(e.provider == .claude ? "Claude Code" : "Codex") · \(folder) · \(dayKey(e.last, calendar))\n\n"
+                + (e.friction.map { $0 + "\n\n" } ?? "") + e.lines.joined(separator: "\n") + "\n"
             if text.utf8.count + block.utf8.count > maxBytes { break }
             text += block
             refs.append(SessionRef(id: id, provider: e.provider.rawValue, folder: folder, day: dayKey(e.last, calendar)))
@@ -129,10 +186,13 @@ public enum MineDigest {
         var e = Excerpt(provider: provider, cwd: "", last: .distantPast, lines: [], turns: 0)
         var agent: String?, errors = 0, skip = false
         var turns: [[String]] = []
-        func say(_ text: String) {
+        var friction = Friction()
+        func say(_ text: String, at: Date) {
             let t = flat(text)
+            if t.hasPrefix("[Request interrupted") { friction.interrupts += 1; return }
             guard SessionReader.isPrompt(t), !injected.contains(where: { t.contains($0) }) else { return }
             if t.contains("Meatproxy's heartbeat started this run") || t.contains("Meatproxy started this run") { skip = true; return }
+            friction.prompt(at: at)
             var turn: [String] = []
             if let a = agent { turn.append("  agent: …" + scrub(String(a.suffix(agentChars)))) }
             turn.append("- you: " + scrub(String(t.prefix(userChars))) + (t.count > userChars ? "…" : ""))
@@ -154,14 +214,24 @@ public enum MineDigest {
                 let t = o["type"] as? String, content = (o["message"] as? [String: Any])?["content"]
                 if t == "user" {
                     e.last = max(e.last, at)
-                    if let s = content as? String { say(s) }
+                    // the summary a compaction leaves is not something you typed
+                    if o["isCompactSummary"] as? Bool == true { friction.compactions += 1; return }
+                    if let s = content as? String { say(s, at: at) }
                     for b in (content as? [[String: Any]]) ?? [] {
-                        if b["type"] as? String == "text", let s = b["text"] as? String { say(s) }
-                        if b["type"] as? String == "tool_result", b["is_error"] as? Bool == true { error(resultText(b["content"])) }
+                        if b["type"] as? String == "text", let s = b["text"] as? String { say(s, at: at) }
+                        if b["type"] as? String == "tool_result" {
+                            let failed = b["is_error"] as? Bool == true
+                            friction.result(b["tool_use_id"] as? String ?? "", error: failed, at: at)
+                            if failed { error(resultText(b["content"])) }
+                        }
                     }
                 } else if t == "assistant" {
-                    let said = ((content as? [[String: Any]]) ?? []).compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
-                        .joined(separator: " ")
+                    if o["isApiErrorMessage"] as? Bool == true { friction.apiErrors += 1 }
+                    let blocks = (content as? [[String: Any]]) ?? []
+                    for b in blocks where b["type"] as? String == "tool_use" {
+                        friction.call(b["id"] as? String ?? UUID().uuidString, name: b["name"] as? String ?? "a tool", input: b["input"] as? [String: Any] ?? [:], at: at)
+                    }
+                    let said = blocks.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined(separator: " ")
                     if !said.isEmpty { agent = flat(said) }
                 }
             } else {
@@ -175,10 +245,13 @@ public enum MineDigest {
                 let it = p["item"] as? [String: Any] ?? [:]
                 let text = ((it["content"] as? [[String: Any]]) ?? []).compactMap { $0["text"] as? String }.joined(separator: " ")
                 switch it["type"] as? String {
-                case "UserMessage": e.last = max(e.last, at); say(text)
+                case "UserMessage": e.last = max(e.last, at); say(text, at: at)
                 case "AgentMessage": if !text.isEmpty { agent = flat(text) }
                 case "CommandExecution":
-                    if let code = it["exit_code"] as? Int, code != 0 {
+                    let id = it["id"] as? String ?? UUID().uuidString, code = it["exit_code"] as? Int
+                    friction.call(id, name: "shell", input: ["command": it["command"] as Any], at: at)
+                    friction.result(id, error: code.map { $0 != 0 } ?? false, at: at)
+                    if let code, code != 0 {
                         error("exit \(code): " + ((it["command"] as? [String])?.joined(separator: " ") ?? ""))
                     }
                 default: break
@@ -189,6 +262,7 @@ public enum MineDigest {
         let kept = turns.suffix(maxTurns)
         e.turns = kept.count
         e.lines = kept.flatMap { $0 }
+        e.friction = friction.line()
         return e
     }
 
