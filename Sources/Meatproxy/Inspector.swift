@@ -26,7 +26,7 @@ struct InspectorPanel: View {
 
     /// which card the inspector shows: a new one fades in, the old one out
     private func contentKey(_ s: WorldSelection) -> String {
-        [s.engineRoom ? "engine" : "", s.provider?.rawValue ?? "", s.projectID ?? "", s.sessionID ?? "", s.subAgentID ?? "", s.decisionID ?? "", s.workstreamID ?? "", s.serverID ?? ""].joined(separator: "|")
+        [s.engineRoom ? "engine" : "", s.mine ? "mine" : "", s.provider?.rawValue ?? "", s.projectID ?? "", s.sessionID ?? "", s.subAgentID ?? "", s.decisionID ?? "", s.workstreamID ?? "", s.serverID ?? ""].joined(separator: "|")
     }
 
     private func up() { model.controller.up() }
@@ -42,6 +42,11 @@ struct InspectorPanel: View {
                 Socket(size: 44) { PixelIcon("server", color: .inkText) }
             }
             ScrollFit { ServerRoomCard(picked: s.serverID).padding(.bottom, 4) }
+        } else if s.mine && s.decisionID == nil {
+            InspectorHead(eyebrow: "Weekly dig · " + (model.projectSettings.mine.enabled ? model.projectSettings.mine.summary : "off"), title: "The mine", close: up) {
+                Socket(size: 44) { PixelIcon("pick", color: .inkText) }
+            }
+            ScrollFit { MineCard().padding(.bottom, 4) }
         } else if let a = s.subAgentID, let (_, owner) = model.session(s.sessionID), let sub = owner.subAgents.first(where: { $0.id == a }) {
             CharHead(image: model.controller.portrait(sub.cast), role: sub.cast.role, name: sub.persona.name,
                      mood: sub.finished ? "Finished" : "Running", tone: sub.finished ? .done : .working, place: "helper of \(owner.persona.name)", close: up)

@@ -8,6 +8,8 @@ public struct WorldSelection: Equatable, Sendable {
     public var crumb: [String] = ["Campus"]
     public var provider: Provider?
     public var engineRoom = false
+    /// the mine (the weekly dig for lessons): its card, or one of its proposals, in the inspector
+    public var mine = false
     public var projectID: String?
     public var sessionID: String?
     public var subAgentID: String?
@@ -378,7 +380,22 @@ public final class WorldController {
         showDetail(in: projectID)
     }
 
+    /// The mine: its card in the inspector (it has no floor to fly into).
+    public func openMine() {
+        if !inOrbit, floor != nil { exitFloor() }
+        decisionFocus = nil
+        selection = WorldSelection(); selection.mine = true; selection.level = .provider; selection.projectID = World.mineID
+        emit()
+    }
+
     private func showDetail(in projectID: String) {
+        if projectID == World.mineID {
+            if !inOrbit, floor != nil { exitFloor() }
+            selection = WorldSelection(); selection.mine = true; selection.level = .provider; selection.projectID = projectID
+            selection.decisionID = decisionFocus.flatMap { $0.project == projectID && !$0.workstream ? $0.id : nil }
+            emit()
+            return
+        }
         // the DevOps agent's questions belong to the Server room: no floor to fly into
         if projectID == World.opsID {
             if !inOrbit { if floor != nil { exitFloor() }; campus.focus(on: "engine") }
@@ -455,6 +472,7 @@ public final class WorldController {
     public func up() {
         if !inOrbit, selection.serverID != nil, selection.decisionID == nil { select(server: nil); return }
         if selection.decisionID != nil || (!inOrbit && selection.workstreamID != nil) { closeDecision(); return }
+        if selection.mine { if inOrbit { selection = WorldSelection(); emit() } else { focusBuilding(nil) }; return }
         (current as? WorldScene)?.up()
     }
     /// Debug aid for window shots: a person on the open floor walks to another room.

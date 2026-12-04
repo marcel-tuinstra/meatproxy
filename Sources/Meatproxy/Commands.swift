@@ -49,6 +49,7 @@ extension AppModel {
                        menu: .go, menuTitle: "Campus", shortcut: KeyboardShortcut("1", modifiers: .command)) { [weak self] in self?.goCampus() },
             AppCommand(id: "go.engine", title: "Server room", detail: "Servers, services, the DevOps agent", icon: "server", group: .go, keys: "⌘2",
                        menu: .go, menuTitle: "Server Room", shortcut: KeyboardShortcut("2", modifiers: .command)) { [weak self] in self?.goServerRoom() },
+            AppCommand(id: "go.mine", title: "The mine", detail: "Lessons from your sessions", icon: "pick", group: .go) { [weak self] in self?.goMine() },
             // N is a plain key: the menu binds it only while nothing takes typing (`plainKeysFree`)
             AppCommand(id: "go.next", title: "Next that needs you", detail: "Questions and chats that wait", icon: "bang", group: .go, keys: "N",
                        menu: .go, menuTitle: "Next That Needs You",
@@ -84,6 +85,9 @@ extension AppModel {
         ]
         if projectSettings.devops.enabled {
             c.append(AppCommand(id: "do.devops", title: "Run the DevOps agent now", icon: "hand", group: .act) { [weak self] in self?.runDevOpsNow() })
+        }
+        if projectSettings.mine.enabled {
+            c.append(AppCommand(id: "do.dig", title: "Dig now", detail: "The mine reads this week's sessions for lessons", icon: "pick", group: .act) { [weak self] in self?.digNow() })
         }
         for p in world.projects where p.factory != nil {
             c.append(AppCommand(id: "do.run:" + p.id, title: "Run now · \(p.name)", detail: "Wake its CEO", icon: "play", group: .act) { [weak self] in self?.runNow(p) })

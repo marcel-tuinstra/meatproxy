@@ -105,6 +105,7 @@ private struct GeneralSettings: View {
                 SwitchRow("Keep running when closed", "Off: a run is skipped while Meatproxy is closed.",
                           isOn: Binding(get: { model.projectSettings.heartbeatWhenClosed }, set: { model.setHeartbeatWhenClosed($0) }))
             }
+            MineSettingsCard()
             AlertsCard(alerts: model.alerts)
         }
     }
@@ -995,6 +996,8 @@ private struct PrivacySettings: View {
             }
             RowCard(title: "Sent to the model") {
                 item("person", "A factory's CEO", "Runs as `claude -p` or `codex exec` in the project's folder. What it reads there (code, files, your answers) goes to Anthropic or OpenAI, as with any Claude Code or Codex session. Logs stay in `~/Library/Application Support/Meatproxy/heartbeats`.")
+                RowDivider()
+                item("pick", "The mine", "Once a week, while the mine is on: excerpts of your sessions in your factories and saved projects, with secrets and e-mail addresses taken out, go to Claude. The digests stay four weeks in `~/Library/Application Support/Meatproxy/mine`.")
             }
             RowCard(title: "Tokens and screenshots") {
                 item("key", "In the Keychain", "Sentry and Tracker tokens are kept in your login Keychain, never in a file or a log.")
@@ -1071,7 +1074,7 @@ private struct PageCrumb: View {
 }
 
 /// A switch with its name and one line on what it does.
-private struct SwitchRow: View {
+struct SwitchRow: View {
     let title: String, text: String
     @Binding var isOn: Bool
     var disabled = false

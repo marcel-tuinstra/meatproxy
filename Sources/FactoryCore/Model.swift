@@ -288,6 +288,9 @@ public struct World: Sendable, Hashable {
     /// The Server room's DevOps agent, held like a factory (its questions and journal), never a floor on the campus.
     public var ops: Project?
     public static let opsID = "ops:engine-room"
+    /// The mine (the weekly dig through your sessions), held like a factory: its proposals are its questions.
+    public var mine: Project?
+    public static let mineID = "ops:mine"
     /// The DevOps agent's state as Orbit shows it at the black hole (nil: switched off): working while it runs, waiting
     /// while it has a question for you.
     public var opsState: SessionState?
@@ -305,7 +308,7 @@ public struct World: Sendable, Hashable {
 
     public func building(_ p: Provider) -> ProviderBuilding? { buildings.first { $0.provider == p } }
     public var projects: [Project] { buildings.flatMap(\.projects) }
-    public func project(id: String) -> Project? { id == Self.opsID ? ops : projects.first { $0.id == id } }
+    public func project(id: String) -> Project? { id == Self.opsID ? ops : id == Self.mineID ? mine : projects.first { $0.id == id } }
 
     /// The sessions that wait for you, oldest first.
     public var waitingSessions: [(project: Project, session: Session)] {
@@ -317,7 +320,7 @@ public struct World: Sendable, Hashable {
     /// oldest first in each group. N walks the same order.
     public var needsYou: [NeedsYou] {
         let sessions = waitingSessions.map { NeedsYou.session($0.project, $0.session) }
-        let questions = (projects + [ops].compactMap { $0 }).flatMap { p in (p.factory?.openDecisions ?? []).map { NeedsYou.decision(p, $0) } }
+        let questions = (projects + [ops, mine].compactMap { $0 }).flatMap { p in (p.factory?.openDecisions ?? []).map { NeedsYou.decision(p, $0) } }
         let releases = projects.compactMap { p in p.factory.flatMap { f in f.readyToRelease.isEmpty ? nil : NeedsYou.release(p, f.readyToRelease) } }
         return (questions + releases + sessions).enumerated().sorted {
             ($0.element.group.rawValue, $0.element.since, $0.offset) < ($1.element.group.rawValue, $1.element.since, $1.offset)
@@ -372,13 +375,15 @@ public enum NeedsYou: Sendable, Identifiable {
     }
     /// The groups of Needs you, in their order.
     public enum Group: Int, Sendable, Comparable {
-        case factories, serverRoom, chats
+        case factories, serverRoom, mine, chats
         public static func < (a: Group, b: Group) -> Bool { a.rawValue < b.rawValue }
-        public var label: String { self == .factories ? "Factories" : self == .serverRoom ? "Server room" : "Chats" }
+        public var label: String {
+            switch self { case .factories: "Factories"; case .serverRoom: "Server room"; case .mine: "The mine"; case .chats: "Chats" }
+        }
     }
     public var group: Group {
         switch self {
-        case .decision(let p, _): p.id == World.opsID ? .serverRoom : .factories
+        case .decision(let p, _): p.id == World.opsID ? .serverRoom : p.id == World.mineID ? .mine : .factories
         case .release: .factories
         case .session: .chats
         }

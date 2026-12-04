@@ -229,6 +229,9 @@ public struct FactoryDecision: Identifiable, Sendable, Hashable {
     public var workstreams: [String]
     /// the file's path relative to the project folder, "factory/decisions/D-0001-….md"
     public var file: String
+    /// a lesson from the mine (`kind: lesson`): the instruction file it changes and the change itself (`## Change`)
+    public var target: String?
+    public var change = ""
 
     public init(id: String, title: String, kind: String = "other", gate: String? = nil, status: DecisionStatus = .open,
                 workstream: String? = nil, replaces: String? = nil, asked: Date? = nil, answered: Date? = nil, why: String = "",
@@ -263,6 +266,7 @@ public struct FactoryDecision: Identifiable, Sendable, Hashable {
         case "spend": return "spend?"
         case "access": return "give access?"
         case "request": return "request"
+        case "lesson": return "keep this lesson?"
         default: return "question"
         }
     }
@@ -516,7 +520,7 @@ public enum FactoryText {
                                answered: date(fm["answered"]), why: s["why"] ?? "", evidence: s["evidence"] ?? "",
                                onYes: s["on yes"] ?? "", onNo: s["on no"] ?? "", answer: s["answer"] ?? "", how: s["how"] ?? "",
                                from: optional(fm["from"]), workstreams: list(fm["workstreams"]), file: file)
-            .with { $0.forWhom = optional(fm["for"]) }
+            .with { $0.forWhom = optional(fm["for"]); $0.target = optional(fm["target"]); $0.change = s["change"] ?? "" }
     }
 
     public static func idea(_ text: String, file: String) -> FactoryIdea? {

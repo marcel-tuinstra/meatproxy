@@ -25,6 +25,15 @@ public final class HeartbeatRunner: @unchecked Sendable {
         /// the model and effort for this run (D70); nil: the runtime's default
         public var model: String? = nil
         public var effort: String? = nil
+        /// only these built-in tools (Claude Code's --tools, which also ignores the user's and project's settings and
+        /// keeps file tools in the working folder); nil: the project's allowlist decides
+        public var tools: [String]? = nil
+        /// at most this much at API prices for the run (--max-budget-usd)
+        public var budgetUSD: Double? = nil
+        /// the answer as JSON in this schema (--json-schema, with --output-format json)
+        public var jsonSchema: String? = nil
+        /// false: the run keeps no session (--no-session-persistence), so it never shows on a floor or in a digest
+        public var persist = true
     }
     public typealias Resolve = @Sendable (Request) -> Launch?
 
@@ -66,8 +75,11 @@ public final class HeartbeatRunner: @unchecked Sendable {
     public static func arguments(_ r: Request) -> [String] {
         let safe = { (s: String?) -> String? in s.flatMap { $0.allSatisfy { $0.isLetter || $0.isNumber || "-._".contains($0) } && !$0.isEmpty ? $0 : nil } }
         let model = safe(r.model), effort = safe(r.effort)
+        let mode = r.tools.map { ["--tools", $0.joined(separator: ","), "--permission-mode", "dontAsk", "--strict-mcp-config"] } ?? ["--permission-mode", "acceptEdits"]
+        let output = r.jsonSchema.map { ["--output-format", "json", "--json-schema", $0] } ?? ["--output-format", "text"]
+        let budget = r.budgetUSD.map { ["--max-budget-usd", String(format: "%.2f", $0)] } ?? []
         return r.runtime == .claude
-            ? ["-p", r.prompt, "--permission-mode", "acceptEdits", "--output-format", "text", "--max-turns", String(r.maxTurns)]
+            ? ["-p", r.prompt] + mode + output + ["--max-turns", String(r.maxTurns)] + budget + (r.persist ? [] : ["--no-session-persistence"])
                 + (r.settings.map { ["--settings", $0.path] } ?? [])
                 + (model.map { ["--model", $0] } ?? []) + (effort.map { ["--effort", $0] } ?? [])
             // a factory's folder or the Server room's workspace need not be a git repo of its own
@@ -78,6 +90,7 @@ public final class HeartbeatRunner: @unchecked Sendable {
     /// The CEO's prompt: the same playbook the factory's files describe, and why it woke.
     public static func prompt(root: String, name: String, reason: WakeReason) -> String {
         if EngineRoom.isFolder(root) { return opsPrompt(root: root, reason: reason) }
+        if MineRoom.isFolder(root) { return MineRoom.request(root: root, heartbeat: MineSettings().heartbeat, reason: reason).prompt }
         return """
         You are the CEO of the \(name) Dark Software Factory. Meatproxy's heartbeat started this run; nobody is watching it.
         This factory follows the Meatproxy factory contract (meatproxy-factory, the version in factory/contract.yml; \
@@ -315,9 +328,14 @@ public final class HeartbeatRunner: @unchecked Sendable {
         let pick = heartbeat.models.choice(for: reason)
         let used = [pick.model, pick.effort].compactMap { $0 }.joined(separator: " · ")
         run.model = used.isEmpty ? nil : used
-        guard let launch = resolve(Request(runtime: heartbeat.runtime, prompt: Self.prompt(root: root, name: name, reason: reason),
-                                           maxTurns: heartbeat.maxTurns, settings: allowlist, network: EngineRoom.isFolder(root),
-                                           model: pick.model, effort: pick.effort)) else {
+        // a dig in the mine reads only its own folder and answers in JSON (see MineRoom)
+        let mine = MineRoom.isFolder(root)
+        if mine { run.warning = nil }
+        let request = mine ? MineRoom.request(root: root, heartbeat: heartbeat, reason: reason)
+            : Request(runtime: heartbeat.runtime, prompt: Self.prompt(root: root, name: name, reason: reason),
+                      maxTurns: heartbeat.maxTurns, settings: allowlist, network: EngineRoom.isFolder(root),
+                      model: pick.model, effort: pick.effort)
+        guard let launch = resolve(request) else {
             run.ended = now; run.outcome = .failed; run.detail = "\(heartbeat.runtime.label) is not installed"
             state.runs = Array((state.runs + [run]).suffix(20)); writeState(root, state)
             releaseLock(root); lock.unlock()
@@ -337,6 +355,11 @@ public final class HeartbeatRunner: @unchecked Sendable {
         env["PATH"] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin", NSHomeDirectory() + "/.local/bin", env["PATH"] ?? ""].joined(separator: ":")
         p.environment = env
         if let fh = try? FileHandle(forWritingTo: log) { p.standardOutput = fh; p.standardError = fh }
+        let output = MineRoom.outputURL(root)
+        if mine {
+            FileManager.default.createFile(atPath: output.path, contents: nil)
+            if let out = try? FileHandle(forWritingTo: output) { p.standardOutput = out }
+        }
         p.standardInput = FileHandle.nullDevice
         state.runs = Array((state.runs + [run]).suffix(20)); writeState(root, state)
         running[root] = p
@@ -363,6 +386,11 @@ public final class HeartbeatRunner: @unchecked Sendable {
                     self.setPlanLimit(heartbeat.runtime, until: until)
                     run.detail = "\(heartbeat.runtime.label) plan limit reached"
                 }
+            }
+            // a dig's answer becomes proposals (checked by Meatproxy) and a line in the mine's ledger
+            if mine, run.outcome == .ok, let data = try? Data(contentsOf: output) {
+                let h = MineRoom.harvest(at: URL(fileURLWithPath: root), output: data)
+                run.detail = h.text + (h.costUSD.map { " · " + ProjectCost.format($0) } ?? "")
             }
             if let k = s.runs.lastIndex(where: { $0.started == now }) { s.runs[k] = run } else { s.runs.append(run) }
             self.writeState(root, s)

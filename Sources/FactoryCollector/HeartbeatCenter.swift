@@ -26,6 +26,16 @@ public final class HeartbeatCenter {
 
     public init(runner: HeartbeatRunner = HeartbeatRunner()) { self.runner = runner }
 
+    /// the mine's folder (tests swap it) and how its digest is written before a dig: off the queue in the app, in line
+    /// for the launch agent, which waits for what it started
+    public var mineFolder = MineRoom.folder
+    public var mineInline = false
+    /// the digest for a dig is being written: no second one starts meanwhile
+    public private(set) var minePreparing = false
+    public var prepareMine: @Sendable (URL, ProjectSettings, Date) -> Int = { folder, s, now in
+        (try? MineRoom.prepare(at: folder, roots: MineRoom.scope(s), maxProposals: s.mine.maxProposals, now: now))?.sessions.count ?? 0
+    }
+
     /// factories you took over in the terminal: their heartbeat waits until you close that tab (D57)
     public private(set) var takenOver: Set<String> = []
     /// You take over: a running run stops (it is yours now), and nothing starts until you hand it back.
@@ -158,7 +168,56 @@ public final class HeartbeatCenter {
             // a wake-up is used up whether the run started or was refused (a run already going covers it)
             if let p = pending[e.root], p.at <= now { pending[e.root] = nil }
         }
+        if settings.mine.enabled || pending[mineFolder.path].map({ $0.reason == .runNow }) == true {
+            if let root = dig(settings, now: now, done: done) { started.append(root) }
+        }
         return started
+    }
+
+    /// The mine's dig when it is due (its weekly time has passed since the last one) or asked for (Dig now): writes the
+    /// digest, then starts the run. Nothing in the digest means no dig this week. Returns the folder when it started.
+    func dig(_ settings: ProjectSettings, now: Date, done: (@Sendable (String, HeartbeatRun) -> Void)?) -> String? {
+        let root = mineFolder.path, folder = mineFolder
+        guard !minePreparing, !runner.isRunning(root) else { return nil }
+        var reason: WakeReason?
+        if let p = pending[root], p.at <= now { reason = p.reason }
+        else if let slot = mineDue(settings.mine, now: now) { reason = now.timeIntervalSince(slot) > 600 ? .caughtUp(slot) : .schedule(slot) }
+        guard let reason else { return nil }
+        pending[root] = nil
+        let hb = settings.mine.heartbeat
+        if let until = runner.planLimit(.claude, now: now) { _ = until; if reason != .runNow { runner.skip(root, through: now) }; return nil }
+        if reason != .runNow, providerDown?(.claude) != nil { return nil }
+        minePreparing = true
+        let prepare = prepareMine, runner = self.runner
+        let finish = { [weak self] (sessions: Int) -> Bool in
+            self?.minePreparing = false
+            guard sessions > 0 else { runner.skip(root, through: now); return false }
+            return runner.start(root: root, name: MineRoom.displayName, heartbeat: hb, reason: reason, now: now,
+                                done: done.map { d in { @Sendable run in d(root, run) } })
+        }
+        if mineInline { return finish(prepare(folder, settings, now)) ? root : nil }
+        let home = queue
+        DispatchQueue.global(qos: .utility).async {
+            let n = prepare(folder, settings, now)
+            home.async { _ = finish(n) }
+        }
+        return nil
+    }
+
+    /// The dig time that is due: the latest weekly time after the last dig (or after the mine was switched on).
+    func mineDue(_ m: MineSettings, now: Date) -> Date? {
+        let root = mineFolder.path
+        var last = runner.lastRun(root)?.started ?? runner.watchedSince(root, now: now)
+        if let s = runner.skipped(root), s > last { last = s }
+        guard let slot = m.slot(atOrBefore: now), slot > last else { return nil }
+        return slot
+    }
+
+    /// The mine as the HUD shows it: its last dig and the next.
+    public func mineState(_ m: MineSettings, pauseAll: Bool = false, now: Date = Date()) -> HeartbeatState {
+        let root = mineFolder.path, runs = runner.runs(root)
+        return HeartbeatState(config: m.heartbeat, last: runs.last, next: m.enabled ? m.next(after: now) : nil, pending: pending[root],
+                              blocked: pauseAll ? .allPaused : nil, runsToday: Self.automaticToday(runs, now: now))
     }
 
     /// The scheduled beat that is due for a factory, if any: after its last run (or after we started watching it).
