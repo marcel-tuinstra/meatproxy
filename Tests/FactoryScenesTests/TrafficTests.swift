@@ -106,10 +106,76 @@ struct TrafficTests {
         #expect(!t.blocks(p, to: next))
     }
 
+    func parker(_ id: String = "car:0", at: CGFloat = 10, bay: CGFloat = 14) -> Traffic.Car {
+        var c = Traffic.Car(id: id, alongI: true, at: at, lane: 22, len: 3.2, from: 7, to: 54.5, bays: [bay])
+        c.bay = bay
+        return c
+    }
+
+    @Test func aVanSlowsIntoItsBayStandsThereAWhileAndDrivesOn() {
+        var t = Traffic([parker()])
+        var stood = 0.0, last = t.cars[0].s, fastest: CGFloat = 0, slowestIn = CGFloat.infinity
+        for _ in 0..<(40 * 10) {
+            t.step(0.1, people: [])
+            let c = t.cars[0], v = (c.s - last) / 0.1
+            if c.isParked { stood += 0.1; #expect(c.s == 14) }
+            if c.s > 13, c.s < 14, v > 0 { slowestIn = min(slowestIn, v) }
+            fastest = max(fastest, v); last = c.s
+        }
+        // it came to a stop in its bay without a jolt, stood 8–20 s, then drove on (and up to speed)
+        #expect(slowestIn < Traffic.speed / 2)
+        #expect(stood >= 8 && stood <= 20.1)
+        #expect(t.cars[0].s > 20 || t.cars[0].lap > 0)
+        #expect(fastest <= Traffic.speed + 0.001)
+    }
+
+    @Test func aParkedVanPullsOutForOneBehindItAndOneCloseBehindNeverParks() {
+        // parked in its bay with long to go; a van comes up behind: it pulls out, the one behind never waits long
+        var p = parker(at: 14); p.parked = 30
+        var t = Traffic([p, alongI("car:2", at: 6)])
+        var waited = 0.0
+        for _ in 0..<100 { t.step(0.1, people: []); if t.cars[1].waiting { waited += 0.1 } }
+        #expect(!t.cars[0].isParked && t.cars[0].s > 14)
+        #expect(waited < 2)
+        // about to park with another van right behind it: it drives on instead
+        var u = Traffic([parker(at: 12), alongI("car:2", at: 8.5)])
+        for _ in 0..<30 { u.step(0.1, people: []) }
+        #expect(!u.cars[0].isParked && u.cars[0].s > 14)
+    }
+
+    @Test func overTheirLapsTheVansParkSometimesAndOnlyInTheirBays() {
+        let bays: [CGFloat] = [14, 45.5]
+        var t = Traffic([Traffic.Car(id: "car:0", alongI: true, at: 16, lane: 22, len: 3.2, from: 8, to: 53.2, bays: bays),
+                         Traffic.Car(id: "car:2", alongI: true, at: 48, lane: 22, len: 2.6, from: 8, to: 53.2, bays: bays),
+                         Traffic.Car(id: "car:1", alongI: false, at: 36, lane: 31, len: 2.6, from: 8, to: 41.2, bays: [13.5, 34])])
+        var parkedTime = 0.0, moving = 0.0, parks = Set<String>()
+        var was = t.cars.map(\.isParked)
+        for _ in 0..<(600 * 10) {
+            t.step(0.1, people: [])
+            for (k, c) in t.cars.enumerated() {
+                if c.isParked { parkedTime += 0.1; #expect(c.bays.contains(c.s), "\(c.id) parked at \(c.s)") } else { moving += 0.1 }
+                if c.isParked, !was[k] { parks.insert("\(c.id)@\(c.s)") }
+                // two vans in one lane never overlap
+                for o in t.cars where o.id != c.id && o.alongI == c.alongI && o.lane == c.lane && o.alpha > 0 && c.alpha > 0 {
+                    #expect(o.rear >= c.front || o.front <= c.rear, "\(o.id) ran into \(c.id)")
+                }
+            }
+            was = t.cars.map(\.isParked)
+        }
+        // each van parked now and then, in more than one bay between them, but drove most of the time
+        #expect(Set(parks.map { $0.split(separator: "@")[0] }).count == 3, "\(parks)")
+        #expect(parks.count >= 3)
+        #expect(parkedTime > 0.15 * (parkedTime + moving) && parkedTime < 0.6 * (parkedTime + moving))
+    }
+
     @Test func someoneStandingLooksAsideNowAndThenSomeoneSittingDoesNot() {
         let times = stride(from: 0.0, to: 24, by: 0.5)
-        #expect(times.contains { CampusScene.looksAside(pose: "read", t: $0) })
-        #expect(times.contains { !CampusScene.looksAside(pose: "read", t: $0) })
-        #expect(!times.contains { CampusScene.looksAside(pose: "sit", t: $0) })
+        #expect(times.contains { CampusLocals.looksAside(t: $0) })
+        #expect(times.contains { !CampusLocals.looksAside(t: $0) })
+        // a sitter on the campus keeps facing the way the seat faces
+        var walk = CampusWalk()
+        walk.spots = [CampusLocals.Spot(act: "sit", at: CGPoint(x: 5, y: 5), z: 4, dir: "down", from: CGPoint(x: 5, y: 5.6))]
+        let life = CampusLocals(walk: walk, starts: [CGPoint(x: 5, y: 5)])
+        #expect(!times.contains { life.pose(0, t: $0).dir != "down" })
     }
 }

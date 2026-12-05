@@ -1,0 +1,23 @@
+<!doctype html><html><head><meta charset="utf-8"><title>campus walk map</title></head><body>
+<!-- The campus's walk map as the app gets it (parts.walk, the locals, the walkers' lanes, the vans), as JSON in #json:
+     tools/campus-walk.sh writes it to the tests' fixture (Tests/FactoryScenesTests/campus-walk.json). -->
+<pre id="json"></pre>
+<script src="../Sources/FactoryScenes/Art/src/art/blocky-cast.js"></script>
+<script src="../Sources/FactoryScenes/Art/src/art/world-kit.js"></script>
+<script src="../Sources/FactoryScenes/Art/src/art/world-props.js"></script>
+<script src="../Sources/FactoryScenes/Art/src/art/world-ground.js"></script>
+<script src="../Sources/FactoryScenes/Art/src/art/blocky-world.js"></script>
+<script src="../Sources/FactoryScenes/Art/src/art/blocky-campus.js"></script>
+<script>
+(function () {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  document.body.appendChild(svg);
+  const storey = (name, kind) => ({name, kind});
+  const c = BlockyWorld.campus(svg, {claude: [storey("Pebble Puzzles", "factory"), storey("Recipe Box", "project")], chatgpt: [storey("Field Kit", "project")],
+    waiting: 1, quests: [], racks: [{state: "ok"}], mine: {lessons: 2, waiting: 0}});
+  const p = c.parts;
+  const r = v => +v.toFixed(3);
+  document.getElementById("json").textContent = JSON.stringify({walk: p.walk, npcs: p.npcs, lanes: p.lanes, cars: p.cars,
+    boxes: p.boxes.map(b => ({i0: r(b.i0), j0: r(b.j0), i1: r(b.i1), j1: r(b.j1), key: r(b.key), id: b.id}))});
+})();
+</script></body></html>

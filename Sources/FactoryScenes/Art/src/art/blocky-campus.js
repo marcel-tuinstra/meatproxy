@@ -104,7 +104,17 @@
     };
     // people who live on the campus (D84): the app gives them a loop of poses, so they wave, sip, read and doze
     const npcs = [];
-    const npc = (role, seed, pose, view, i, j, z, mood) => npcs.push({role, seed: String(seed), pose, view, i, j, z, mood: mood || "calm"});
+    const npc = (role, seed, pose, view, i, j, z, mood) => { npcs.push({role, seed: String(seed), pose, view, i, j, z, mood: mood || "calm"}); spot(pose, i, j, z, view); };
+    /* what they go and do (the app walks them there, CampusLocals): an act (sit, queue, ducks, …), where they do it (i, j at
+       height z), the way they face, and where they stand before they sit down (ai, aj: clear of what they sit on). A
+       spot where someone already stands from the start is not added twice. */
+    const spots = [], critters = [];
+    const spot = (act, i, j, z, view, ai = i, aj = j) => { if (!spots.some(s => Math.hypot(s.i - i, s.j - j) < .3)) spots.push({act, i, j, z, view, ai, aj}); };
+    // the two seats of a bench (Pr.bench): along i it faces +j (SW), along j it faces +i (SE); you sit down from its front
+    const seats = (a, b, z, face, L) => {
+      const d = L / 4 + .02;
+      for (const s of [-d, d]) face === "SW" ? spot("sit", a + s, b, z + 3.2, "SW", a + s, b + .7) : spot("sit", a - .05, b + s, z + 3.2, "SE", a + .7, b + s);
+    };
     // a prop only where the ground suits it (never on a road, in the pond or off the island)
     const on = (i, j, kinds = ["grass", "walk", "plaza", "path", "yard"]) => kinds.includes(kind(i, j));
 
@@ -163,8 +173,8 @@
     const hits = {fountain: [[ci - 3, cj - 1.4, ci + 3, cj + 1.4, zp + 4], [ci - .9, cj - .9, ci + .9, cj + .9, zp + 42], [ci - .3, cj - .3, ci + .3, cj + .3, zp + 80]]};
     footprints.fountain = [ci - 3, cj - 3, ci + 3, cj + 3];
     for (const [a, b] of [[37.4, 28.2], [46.6, 28.2], [37.4, 37.6], [46.6, 37.6]]) obj(w => Pr.bed(w, a - .8, b - .8, a + .8, b + .8, zp, ["#ff6a8a", "#ffd04a", "#b07cf0"], "#b9a88e", a + b));
-    for (const [a, b] of [[37, 33.4], [47, 31.6]]) obj(w => Pr.bench(w, a, b, zp, {face: "SE", len: 2}));
-    for (const [a, b, u] of [[38.2, 30.2, "#e0473a"], [44.4, 37.8, "#3f6fd8"], [46, 29.6, "#3fae6a"]]) obj(w => Pr.cafeTable(w, a, b, zp, {umbrella: u, stools: [[a - .75, b], [a, b + .75]]}));
+    for (const [a, b] of [[37, 33.4], [47, 31.6]]) { obj(w => Pr.bench(w, a, b, zp, {face: "SE", len: 2})); seats(a, b, zp, "SE", 2); }
+    for (const [a, b, u] of [[38.2, 30.2, "#e0473a"], [44.4, 37.8, "#3f6fd8"], [46, 29.6, "#3fae6a"]]) { obj(w => Pr.cafeTable(w, a, b, zp, {umbrella: u, stools: [[a - .75, b], [a, b + .75]]})); if (a === 46) spot("mug", a + 1.35, b, zp, "NW"); }   // (the red one has the fountain there, the blue one a bed)
     stringLights(W, obj, [[36.4, 27.4], [47.6, 27.4], [47.6, 38.4], [36.4, 38.4]], zp, NIGHT);
     // bikes at a rack on the plaza's edge
     for (const [k, c] of [[0, "#e0473a"], [1, "#3f6fd8"], [2, "#3fae6a"]]) obj(w => { Pr.bike(w, 36.6, 29.4 + k * 1.4, zp, {col: c, face: "SE"}); w.box(36.4, 29.4 + k * 1.4 - .03, zp, 36.48, 29.4 + k * 1.4 + .03, zp + 9, "#9aa3b4"); w.box(36.4, 29.4 + k * 1.4 - .03, zp + 8.2, 37.1, 29.4 + k * 1.4 + .03, zp + 9, "#9aa3b4"); });
@@ -175,7 +185,9 @@
     const vents = [{at: P(40.25, 23.45, -1.4 + 38.5), on: "foodtruck"}];
     for (const [a, b, o] of [[41.0, 28.6, {pose: "idle", view: "NE"}], [39.9, 28.8, {pose: "mug", view: "NE"}], [45.6, 34.2, {pose: "wave", view: "SW", mood: "happy"}], [40.2, 36.6, {pose: "read", view: "SE"}], [38.4, 36.4, {pose: "mug", view: "SW"}]])
       npc(["pm", "tester", "devops", "dev", "designer"][Math.floor(a + b) % 5], Math.floor(a * 3 + b), o.pose, o.view, a, b, zp, o.mood);
-    npc("sales", 7, "sit", "SE", 36.95, 33.4, zp + 3.2);
+    npc("sales", 7, "sit", "SE", 36.95, 33.92, zp + 3.2);
+    // round the fountain, looking at the quest pillar
+    for (const [a, b, v] of [[43.2, 29, "SW"], [38.4, 33.4, "SE"], [45.6, 32.5, "NW"], [42, 36, "NE"]]) spot("look", a, b, zp, v);
 
     /* ---------- streets: lamps, trees of several kinds, a bus shelter, signs, vans ---------- */
     const kinds = ["maple", "cherry", "oak", "poplar"];
@@ -200,7 +212,7 @@
     for (let b = 9.7; b <= 43; b += 7) { if (b > 17 && b < 29) continue; streetLamp(b < 20 ? 29.6 : 27.8, b); streetLamp(b < 20 ? 34.15 : 34.4, b + 3.5); }
     const perch = (k, o) => { const t = lampTops[k % lampTops.length]; if (t) obj(w => Pr.bird(w, ...t.top, o), {id: "bird:perch:" + k}); };
     perch(2, {kind: "pigeon"}); perch(5, {kind: "robin", dir: "SE"}); perch(9, {kind: "sparrow"});
-    obj(w => { Pr.shelter(w, 22, 26.2, 1.6, {band: "#FFD83D"}); }); npc("marketing", 7, "sit", "SW", 21.6, 26, 1.6 + 3.6);
+    obj(w => { Pr.shelter(w, 22, 26.2, 1.6, {band: "#FFD83D"}); }); for (const a of [21.6, 22.5]) spot("sit", a, 26, 1.6 + 3.6, "SW", a, 27.05); npc("marketing", 7, "sit", "SW", 21.6, 26, 1.6 + 3.6);
     obj(w => Pr.streetSign(w, 27.4, 18.8, 1, "Quest St", {font: GAME, bg: "#2f5a8a"})); obj(w => Pr.streetSign(w, 36.5, 27.6, zp, "Pixel Ave", {font: GAME, bg: "#2f5a8a", face: "SE"}));
     for (const [a, b] of [[26.6, 20.86], [37.4, 25.14], [29.4, 16.6], [34.6, 27.4]]) obj(w => Pr.bollard(w, a, b, 1.6, "#3a3550"));
     obj(w => Pr.hydrant(w, 23.4, 20.88, 1.6)); obj(w => Pr.postBox(w, 46.4, 20.4, 1.6)); obj(w => Pr.bin(w, 20, 19.12, 1.6, "#3a6a4a")); obj(w => Pr.bin(w, 34.4, 38, 1.6, "#3a6a4a"));
@@ -212,7 +224,9 @@
     const car = (k, axis, at, lane, len, o) => {
       const [a, b] = axis === "i" ? [at, lane] : [lane, at];
       obj(w => Pr.van(w, a, b, -1.4, {...o, len, face: axis === "i" ? "SE" : "SW", drives: true}), {id: "car:" + k});
-      cars.push({id: "car:" + k, axis, at, lane, len, from: 8, to: axis === "i" ? 53.2 : 41.2});
+      // where it may park at the kerb (its middle): clear of the zebras (i 28–30 and 34–36, j 19–21 and 25–27), the
+      // junction, the hydrant (i 23.4) and the turning circles; the POST van's by the post box
+      cars.push({id: "car:" + k, axis, at, lane, len, from: 8, to: axis === "i" ? 53.2 : 41.2, bays: axis === "i" ? [14, 45.5] : [13.5, 34]});
     };
     car(0, "i", 16, 22, 3.2, {logo: "POST", col: "#f2efe6", stripe: "#e0473a", font: GAME});
     car(1, "j", 36, 31, 2.6, {col: "#ffd04a", stripe: "#2a2433", h: 22});
@@ -248,10 +262,12 @@
       mine.cartRun = [[MINE.edge + 1.2, pj + 2.2, zL], [MINE.edge + 1.2, pj - 2.6, zL]];
       hits["building:mine"] = [[F.i0 - 1.8, F.j0 - .2, F.i1 + .2, F.j1 + .2, z + 112], [MINE.edge + .9, pj - 3, MINE.edge + 2.4, pj + 3.4, zL + 40, zL - 6]];
       hits["building:office"] = [[O.i0, O.j0, O.i1, O.j1 + .2, z + 68]];
+      // at the office's counter: asking the clerk how the dig went
+      spot("ask", 52.7, O.j1 + .7, z, "NE");
       // the park round them: trees and beds in the corners, a bench, a lamp by the path; the squirrel and the robin stay
       for (const [k2, a, b, sc] of [["cherry", 48.2, 4.6, .8], ["oak", 48.2, 12.6, .8], ["apple", 58.4, 15.4, .7]]) if (on(a, b)) obj(w => Pr.tree(w, k2, a, b, h(a, b), sc));
       for (const [a, b, c] of [[50.6, 11.8, ["#ff6a8a", "#fff8ec"]], [55.4, 13.6, ["#ffd04a", "#b07cf0"]]]) obj(w => Pr.bed(w, a - .8, b - .5, a + .8, b + .5, h(a, b), c, "#b9a88e", a));
-      obj(w => Pr.bench(w, 49.4, 15.6, h(49, 15), {face: "SE", len: 1.6})); obj(w => Pr.lamp(w, 54.2, 15.8, h(54, 15), {post: "#3a3550", glass: "#fff0c0"}));
+      obj(w => Pr.bench(w, 49.4, 15.6, h(49, 15), {face: "SE", len: 1.6})); seats(49.4, 15.6, h(49, 15), "SE", 1.6); obj(w => Pr.lamp(w, 54.2, 15.8, h(54, 15), {post: "#3a3550", glass: "#fff0c0"}));
       obj(w => Pr.squirrel(w, 48.2, 4.76, h(48, 4) + 8, {on: "trunkF"}), {id: "squirrel:trunk:park"}); obj(w => Pr.bird(w, 49.4, 15.6, h(49, 15) + 13.4, {kind: "robin", dir: "SE"}), {id: "bird:park"}); }
 
     /* ---------- the pond park: ducks, an island with a bridge, groves, hedges, beds, a picnic ---------- */
@@ -275,16 +291,22 @@
     obj(w => Pr.hedge(w, 3, 28.2, 9, 28.6, 1, 8)); obj(w => Pr.hedge(w, 12, 28.2, 22, 28.6, 1, 8)); obj(w => Pr.hedge(w, 3, 28.6, 3.4, 33, 1, 8));
     for (const [a, b, c] of [[8.2, 30.4, ["#ff6a8a", "#fff8ec"]], [21.6, 33.6, ["#ffd04a", "#ff8a2a"]], [6.6, 39.6, ["#b07cf0", "#ff6a8a"]]]) obj(w => Pr.bed(w, a - 1, b - .7, a + 1, b + .7, 1.15, c, "#b9a88e", a));
     for (const [a, b] of [[25.4, 30.2], [8.6, 44.6], [17.4, 44.6], [3.6, 35.6], [21.2, 44.2], [48.6, 41.8], [57.8, 20.6], [24.4, 16.4], [7.4, 17.8], [44.2, 40.6]]) if (on(a, b, ["grass"])) obj(w => Pr.shrub(w, a, b, h(a, b), .9, "#3f9a52", ["#ff6a8a", "#ffd04a", null][Math.floor(a) % 3]));
-    for (const [a, b, face] of [[15, 30.6, "SW"], [8, 36, "SE"], [15, 41.4, "SW"]]) obj(w => Pr.bench(w, a, b, h(a, b), {face, len: 1.9}));
+    for (const [a, b, face] of [[15, 30.6, "SW"], [8, 36, "SE"], [15, 41.4, "SW"]]) { obj(w => Pr.bench(w, a, b, h(a, b), {face, len: 1.9})); seats(a, b, h(a, b), face, 1.9); }
     for (const [a, b] of [[10.6, 30.4], [23.4, 38.6], [9.6, 41.6]]) obj(w => Pr.lamp(w, a, b, h(a, b)));
     obj(w => { w.box(5.2, 45.4, 1, 7.2, 46.8, 1.4, "#e0473a", {deco: {top: [[5.2, 45.9, 7.2, 46.1, "#fff8ec"], [5.7, 45.4, 5.9, 46.8, "#fff8ec"], [6.5, 45.4, 6.7, 46.8, "#fff8ec"]]}}); w.box(6.4, 46.2, 1.4, 6.9, 46.6, 4.4, "#a8743a"); });
+    spot("sit", 5.6, 45.9, 1.4, "SE", 4.75, 45.9); spot("sit", 6.5, 45.5, 1.4, "SW", 6.5, 44.8);
+    // on the pond's bank, watching the ducks
+    for (const [a, b, v] of [[11.6, 31.4, "SW"], [12.4, 40.7, "NE"]]) spot("ducks", a, b, h(a, b), v);
     npc("designer", 5, "sit", "SE", 5.6, 45.9, 1.4); npc("pm", 9, "sit", "SW", 6.5, 45.5, 1.4);
     npc("dev", 8, "sit", "SW", 14.6, 30.6, h(14, 30) + 3.2);
     npc("lead", 2, "point", "NW", 18.6, 41.6, h(18, 41));
     npc("marketing", 5, "wave", "SW", 10.2, 28.6, h(10, 28), "happy");
     npc("researcher", 2, "read", "SE", 13.4, 15.2, h(13, 15));
     npc("lead", 3, "mug", "SW", 43, 16.4, h(43, 16));
-    for (const [k, [a, b, z, o]] of [[4.6, 30.56, 9, {on: "trunkF"}], [24.82, 35.6, 8, {on: "trunkR"}], [13.4, 43.2, 1.15, {dir: "SW"}], [21.2, 9.6, 1, {dir: "SE"}], [7.8, 46.6, 1, {dir: "SW"}]].entries()) obj(w => Pr.squirrel(w, a, b, z + (z > 2 ? h(a, b) - 1 : 0), o), {id: (o.on ? "squirrel:trunk:" : "squirrel:" + (o.dir || "SW") + ":") + k});
+    const squirrels = [[4.6, 30.56, 9, {on: "trunkF"}], [24.82, 35.6, 8, {on: "trunkR"}], [13.4, 43.2, 1.15, {dir: "SW"}], [21.2, 9.6, 1, {dir: "SE"}], [7.8, 46.6, 1, {dir: "SW"}]];
+    // where a squirrel on the ground darts (the app: 0.7 tile the way it faces, and back): people walk round it
+    for (const [a, b, , o] of squirrels) if (!o.on) critters.push(o.dir === "SE" ? [a - .2, b - .2, a + .95, b + .2] : [a - .2, b - .2, a + .2, b + .95]);
+    for (const [k, [a, b, z, o]] of squirrels.entries()) obj(w => Pr.squirrel(w, a, b, z + (z > 2 ? h(a, b) - 1 : 0), o), {id: (o.on ? "squirrel:trunk:" : "squirrel:" + (o.dir || "SW") + ":") + k});
     for (const [k, [a, b, z, up]] of [[14, 33, 120, 1], [15.4, 31.8, 126, 0], [12.8, 31.6, 116, 0], [16.8, 33.2, 112, 1], [44, 22, 170, 1], [45.4, 21, 176, 0], [-4, 20, 40, 1], [-2.8, 19, 46, 0]].entries()) obj(w => Pr.flyer(w, a, b, z, {up, col: "#efeaf4", tip: "#4a4460"}), {layer: 2, id: "flyer:" + k});
     for (const [k, [a, b, z, o]] of [[40.6, 30.2, zp + 4, {kind: "pigeon"}], [43.4, 34.9, zp + 4, {kind: "pigeon", dir: "SE"}], [39.4, 35.4, zp, {kind: "pigeon"}]].entries()) obj(w => Pr.bird(w, a, b, z, o), {id: "bird:plaza:" + k});
     // the edge: a lookout deck with a railing and a coin telescope
@@ -312,6 +334,23 @@
       for (const q of behind[objs.indexOf(it)] || []) { const kq = keyOf.get(objs[q]); if (kq != null && kq + .01 > k) k = kq + .01; }
       keyOf.set(it, k);
     }
+    /* ---------- where the campus's own people walk (the app routes them: CampusLocals) ---------- */
+    // per tile (i * NJ + j): 1 they walk there (sidewalk, path, plaza, grass), 2 a zebra (the only road they cross), 3 other
+    // ground they keep off (road, water, the fenced yard), 0 off the island (they keep well clear of its edge); and how
+    // high its ground is
+    let tiles = ""; const heights = [];
+    for (let i = 0; i < NI; i++) for (let j = 0; j < NJ; j++) {
+      const t = m.get(i, j), mt = m.meta[i] && m.meta[i][j];
+      tiles += t === "road" && mt && mt.zebra ? "2" : ["walk", "path", "plaza", "grass"].includes(t) ? "1" : !t || t === "void" ? "0" : "3";
+      heights.push(+h(i + .5, j + .5).toFixed(2));
+    }
+    // what they walk round: whatever stands on the ground, not what moves (vans, animals, the mine's wheel and cart) nor
+    // what hangs overhead (the string lights)
+    const moves = /^(car|flyer|bird|squirrel|duck|cloud|islet|mine):/;
+    const solids = objs.filter(it => !moves.test(it.id || "") && it.b[2] < h((it.b[0] + it.b[3]) / 2 / T, (it.b[1] + it.b[4]) / 2 / T) + 20)
+      .map(it => [it.b[0] / T, it.b[1] / T, it.b[3] / T, it.b[4] / T].map(v => +v.toFixed(3))).concat(critters);
+    const r3 = v => +v.toFixed(3);
+    const walk = {ni: NI, nj: NJ, tiles, heights, solids, spots: spots.map(s => ({...s, i: r3(s.i), j: r3(s.j), z: r3(s.z), ai: r3(s.ai), aj: r3(s.aj)}))};
     // a car that drives is no box: it is never where it was drawn
     const boxes = objs.filter(it => !(it.id || "").startsWith("car:")).map(it => ({i0: it.b[0] / T, j0: it.b[1] / T, i1: it.b[3] / T, j1: it.b[4] / T, key: keyOf.get(it), id: it.id || null, h: it.b[5]}));
     const out = objs.map(it => ({ops: it.ops, key: keyOf.get(it) + (it.layer === 2 ? 100 : 0), id: it.id || null, alpha: it.alpha}));
@@ -321,7 +360,7 @@
     const tall = objs.filter(o => (o.id || "").startsWith("building:")).flatMap(o => o.ops);
     const view = K.opsBounds([...W.under, ...W.base, ...tall], 16), island = K.opsBounds([...W.base, ...tall], 4);
     return {P, parts: {island,under: W.under, base: W.base, water: W.water, shadows: W.shadowP, light: [...W.pools, ...W.halos], objs: out, boxes, topParts, hits, racks, rackPanels, beacon, labels, storeys, towers, footprints, streams, lanes: LANES, npcs, rackSpots,
-      fountain: P(ci, cj, zp + 20), jets, vents, cars, ducks, view: [view[0], view[1] - 20, view[2], view[3]], mine}};
+      fountain: P(ci, cj, zp + 20), jets, vents, cars, ducks, walk, view: [view[0], view[1] - 20, view[2], view[3]], mine}};
   }
 
   /* ---------- a provider tower: lobby, a storey per project, a cornice; a blade sign per storey ---------- */

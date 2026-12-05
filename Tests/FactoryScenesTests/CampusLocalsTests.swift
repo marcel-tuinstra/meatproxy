@@ -1,0 +1,129 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import FactoryScenes
+
+/// The campus's own people on the move (5 Dec), on the campus's real walk map (campus-walk.json, from the art:
+/// tools/campus-walk.sh): they go from one thing to do to the next and talk with each other, and nobody ever walks into
+/// anything, anyone or a road.
+struct CampusLocalsTests {
+    static let fixture: (walk: CampusWalk, starts: [CGPoint]) = {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("campus-walk.json")
+        let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any] ?? [:]
+        let starts = ((d["npcs"] as? [[String: Any]]) ?? []).map { CGPoint(x: num($0["i"]), y: num($0["j"])) }
+        return (CampusWalk(d["walk"] as? [String: Any] ?? [:]), starts)
+    }()
+    var life: CampusLocals { CampusLocals(walk: Self.fixture.walk, starts: Self.fixture.starts) }
+
+    @Test func everySpotCanBeReachedAndKeepsOffTheWalkersLanes() throws {
+        let l = life
+        #expect(l.spots.count >= 25)
+        #expect(l.people.count == Self.fixture.starts.count && l.people.count >= 12)
+        let home = try #require(l.spots.first?.from)
+        for s in l.spots {
+            #expect(l.map.free(s.from), "\(s.act) at \(s.at): its front is in something")
+            #expect(CampusLocals.laneDistance(s.at) >= 0.9 && CampusLocals.laneDistance(s.from) >= 0.9, "\(s.act) at \(s.at) is on a walkers' lane")
+            #expect(l.map.find(home, s.from) != nil, "\(s.act) at \(s.at) cannot be reached")
+        }
+        // two spots never so close that who stands at one is in the way of who goes to the other
+        for (a, s) in l.spots.enumerated() { for t in l.spots.dropFirst(a + 1) {
+            #expect(hypot(s.from.x - t.from.x, s.from.y - t.from.y) >= 0.8, "\(s.at) and \(t.at) are too close")
+        } }
+        // everyone starts at a spot of their own
+        #expect(Set(l.people.compactMap(\.spot)).count == l.people.count)
+    }
+
+    /// Six minutes at 30 frames a second, with two of the team walking a lane among them.
+    @Test(arguments: ["", "b", "c", "d"]) func theyWalkTalkAndNeverRunIntoAnything(seed: String) {
+        var l = CampusLocals(walk: Self.fixture.walk, starts: Self.fixture.starts, seed: seed)
+        var visited = Array(repeating: Set<Int>(), count: l.people.count)
+        var talks = 0, wasTalking = Set<Int>()
+        var closest = CGFloat.infinity, worstSeat = CGFloat.infinity, nearest = CGFloat.infinity
+        var stuck = Array(repeating: 0.0, count: l.people.count), longestStill = 0.0
+        var over: [String: Double] = [:], longestOver = 0.0
+        // two walkers pacing the north sidewalk of the west road (a lane), to and fro
+        var walkers = [CGPoint(x: 12, y: 20.4), CGPoint(x: 26, y: 19.6)], dirs: [CGFloat] = [1, -1], held = [0.0, 0.0]
+        let dt = 1.0 / 30
+        for frame in 0..<(360 * 30) {
+            for n in walkers.indices {
+                let next = CGPoint(x: walkers[n].x + dirs[n] * 0.1, y: walkers[n].y)
+                // as the scene does: a walker held up for long by one of them only keeps its distance on the ground
+                if !l.inWay(walkers[n], to: next, groundOnly: held[n] > CampusScene.localPatience) { walkers[n].x += dirs[n] * CGFloat(dt); held[n] = 0 } else { held[n] += dt }
+                if walkers[n].x > 27 || walkers[n].x < 11.5 { dirs[n] *= -1 }
+            }
+            let before = l.people.map(\.pos)
+            l.step(dt, walkers: walkers)
+            for (k, p) in l.people.enumerated() {
+                if let s = p.spot, p.mode == .sit || p.mode == .stand { visited[k].insert(s) }
+                if p.mode == .chat, !wasTalking.contains(k) { talks += 1 }
+                if p.mode == .chat { wasTalking.insert(k) } else { wasTalking.remove(k) }
+                // on foot: on open ground (never in a road but on a zebra, never in water or off the island), clear of what stands
+                if [.walk, .stand, .chat].contains(p.mode) {
+                    let gap = l.walk.solids.map { r in hypot(max(r.minX - p.pos.x, 0, p.pos.x - r.maxX), max(r.minY - p.pos.y, 0, p.pos.y - r.maxY)) }.min() ?? 9
+                    nearest = min(nearest, gap)
+                    #expect(gap >= 0.12, "\(p.key) in something at \(p.pos), frame \(frame)")
+                    #expect([1, 2].contains(l.walk.tile(p.pos)), "\(p.key) off the ground at \(p.pos), frame \(frame)")
+                }
+                // somebody walking who has not moved for long is stuck
+                if p.mode == .walk, hypot(p.pos.x - before[k].x, p.pos.y - before[k].y) < 0.0001 { stuck[k] += dt } else { stuck[k] = 0 }
+                longestStill = max(longestStill, stuck[k])
+            }
+            // nobody on foot comes near anyone else on foot or a walker on the ground; nobody stands about over someone
+            // on screen (one right behind the other, both still) for more than a moment; nobody stands on someone sitting
+            let feet = l.people.enumerated().filter { !$0.element.atSeat }
+            let still = Set(feet.filter { hypot($0.element.pos.x - before[$0.offset].x, $0.element.pos.y - before[$0.offset].y) < 0.0001 }.map(\.offset))
+            var overNow = Set<String>()
+            for (a, (n, p)) in feet.enumerated() {
+                for (m, q) in feet.dropFirst(a + 1) {
+                    closest = min(closest, hypot(p.pos.x - q.pos.x, p.pos.y - q.pos.y))
+                    if CampusLocals.room(p.pos, q.pos) < 0.95, still.contains(n), still.contains(m) { overNow.insert(p.key + q.key) }
+                }
+                for w in walkers { closest = min(closest, hypot(p.pos.x - w.x, p.pos.y - w.y)) }
+                for q in l.people where q.atSeat { worstSeat = min(worstSeat, hypot(p.pos.x - q.pos.x, p.pos.y - q.pos.y)) }
+            }
+            for key in overNow { over[key, default: 0] += dt }
+            for key in over.keys where !overNow.contains(key) { over[key] = 0 }
+            longestOver = max(longestOver, over.values.max() ?? 0)
+        }
+        print("locals \(seed): closest \(closest), to a thing \(nearest), longest one over another \(longestOver)")
+        #expect(closest >= 0.58, "two came within \(closest) of each other")
+        #expect(longestOver < 1.5, "two stood one over the other on screen for \(longestOver) s")
+        #expect(worstSeat >= 0.3, "someone stood \(worstSeat) from someone sitting")
+        #expect(longestStill < 25, "someone stood still on their way for \(longestStill) s")
+        // everyone got about: most did three things or more, and they talked
+        #expect(visited.filter { $0.count >= 3 }.count >= l.people.count * 2 / 3, "\(visited.map(\.count))")
+        #expect(talks >= 4, "only \(talks) talks")
+    }
+
+    @Test func twoWhoTalkFaceEachOther() {
+        var l = life
+        var seen = 0
+        for _ in 0..<(240 * 10) {
+            l.step(0.1)
+            for p in l.people where p.mode == .chat {
+                guard let h = p.talk else { continue }
+                let host = l.people[h]
+                let d = CGPoint(x: host.pos.x - p.pos.x, y: host.pos.y - p.pos.y), dist = hypot(d.x, d.y)
+                #expect(dist >= 0.8 && dist <= 1.2)
+                // side by side on screen, never one over the other
+                #expect(CampusLocals.besideOnScreen(d), "\(p.key) stands over \(host.key)")
+                // the visitor faces the host, a host who stands faces them back
+                #expect(Facing.vector(p.dir).x * d.x + Facing.vector(p.dir).y * d.y > 0.5 * dist)
+                if host.mode == .stand { #expect(Facing.opposite(p.dir, host.dir)) }
+                #expect(host.talk == l.people.firstIndex { $0.key == p.key })
+                seen += 1
+            }
+        }
+        #expect(seen > 0)
+    }
+
+    @Test func aWalkerWaitsForOneOfThemInTheWayButNotForOneBehind() throws {
+        let l = life
+        // one who stands on their own
+        let p = try #require(l.people.first { p in p.mode == .stand && !l.people.contains { $0.key != p.key && hypot($0.pos.x - p.pos.x, $0.pos.y - p.pos.y) < 2.5 } })
+        // walking straight at them from 0.65 away: wait; walking away: go
+        let w = CGPoint(x: p.pos.x - 0.62, y: p.pos.y)
+        #expect(l.inWay(w, to: CGPoint(x: p.pos.x, y: p.pos.y)))
+        #expect(!l.inWay(w, to: CGPoint(x: w.x - 1, y: w.y)))
+    }
+}

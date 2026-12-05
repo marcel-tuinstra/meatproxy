@@ -2,7 +2,9 @@ import CoreGraphics
 
 /// The campus's vans (5 Dec): each drives its road the way it faces, from one turning circle to the other, fades out
 /// there and comes back in at the start. A van waits at the junction while one on the other road is in it, keeps its
-/// distance to the van ahead in its lane, and stops for anyone in the road just ahead of it. All in tiles.
+/// distance to the van ahead in its lane, and stops for anyone in the road just ahead of it. Now and then one parks at
+/// the kerb for a while (one of its road's bays, clear of the zebras, the junction and the hydrant): it slows into the
+/// bay, stands, and pulls out again, sooner when a van comes up behind it. All in tiles.
 public struct Traffic {
     public struct Car: Equatable {
         public var id: String
@@ -16,11 +18,30 @@ public struct Traffic {
         public var s: CGFloat
         public var alpha: CGFloat = 1
         public var waiting = false
+        /// where along its road it may park (its middle), the bay it means to park in this time round, how long it still
+        /// stands there, and how far it has pulled away (0 just out of a bay, 1 up to speed)
+        public var bays: [CGFloat] = []
+        public var bay: CGFloat?
+        public var parked: Double = 0
+        public var pull: CGFloat = 1
+        /// how often it has come round (with its id, what decides where it parks)
+        public var lap = 0
 
-        public init(id: String, alongI: Bool, at: CGFloat, lane: CGFloat, len: CGFloat, from: CGFloat, to: CGFloat) {
+        public init(id: String, alongI: Bool, at: CGFloat, lane: CGFloat, len: CGFloat, from: CGFloat, to: CGFloat, bays: [CGFloat] = []) {
             self.id = id; self.alongI = alongI; self.at = at; self.lane = lane; self.len = len; self.from = from; self.to = to
-            s = at
+            self.bays = bays; s = at
+            plan()
         }
+        public var isParked: Bool { parked > 0 }
+
+        /// Where it parks this time round, if at all: about two times in three, at a bay still well ahead of it.
+        mutating func plan() {
+            var r = SeededRandom("\(id)#\(lap)")
+            let ahead = bays.filter { $0 > s + 2 && $0 + len / 2 < to }
+            bay = r.next() < Traffic.parkChance && !ahead.isEmpty ? ahead[min(ahead.count - 1, Int(r.next() * CGFloat(ahead.count)))] : nil
+        }
+        /// how long it stands in its bay
+        func stay() -> Double { var r = SeededRandom("\(id)#\(lap)#stay"); return Double(r.range(8, 20)) }
         public var front: CGFloat { s + len / 2 }
         public var rear: CGFloat { s - len / 2 }
         /// its front corner nearest you, (i, j): what decides what it is drawn in front of
@@ -66,6 +87,9 @@ public struct Traffic {
 
     /// tiles a second
     public static let speed: CGFloat = 2.2
+    /// how likely it parks on a time round; how far before its bay it starts to slow; how far back a van behind it
+    /// keeps it from parking (it would only have to wait)
+    static let parkChance: CGFloat = 0.65, slowing: CGFloat = 1.6, roomBehind: CGFloat = 6
     /// the junction: the road along i runs at j 21–25, the one along j at i 30–34 (with a little margin)
     static let junctionI: ClosedRange<CGFloat> = 29.6...34.4, junctionJ: ClosedRange<CGFloat> = 20.6...25.4
 
@@ -87,10 +111,26 @@ public struct Traffic {
                 let start = c.from + c.len / 2
                 let clear = !cars.enumerated().contains { $0.offset != k && $0.element.alongI == c.alongI && $0.element.lane == c.lane && $0.element.alpha > 0
                     && $0.element.rear < start + c.len / 2 + 1.2 && $0.element.front > start - c.len / 2 - 0.2 }
-                if clear { c.s = start; c.alpha = 0.01 }
+                if clear { c.s = start; c.alpha = 0.01; c.lap += 1; c.pull = 1; c.plan() }
                 cars[k] = c; continue
             }
-            let next = c.s + d
+            let behind = cars.enumerated().filter { $0.offset != k && $0.element.alongI == c.alongI && $0.element.lane == c.lane
+                && $0.element.alpha > 0 && $0.element.s < c.s }.map { c.rear - $0.element.front }.min() ?? .infinity
+            // parked: it stands until its time is up, or a van comes up behind it; then it pulls out, slowly at first
+            if c.isParked {
+                c.parked -= dt
+                if behind < 2.5 { c.parked = 0 }
+                if !c.isParked { c.bay = nil; c.pull = 0 }
+                c.waiting = false
+                cars[k] = c; continue
+            }
+            var next = c.s + d * max(0.25, c.pull)
+            c.pull = min(1, c.pull + CGFloat(dt) * 0.9)
+            // into its bay: slowing as it comes, then it stands (unless a van is close behind: then on it drives)
+            if let b = c.bay {
+                if behind < Self.roomBehind && b - c.s < Self.slowing + 0.5 { c.bay = nil }
+                else if b - c.s < Self.slowing { next = min(b, c.s + d * max(0.2, (b - c.s) / Self.slowing)) }
+            }
             var wait = false
             // the junction: not into it while a van on the other road is in it
             if !Self.inJunction(c, at: c.s), Self.inJunction(c, at: next),
@@ -104,7 +144,10 @@ public struct Traffic {
                 if abs(across - c.lane) < 1.15, along > c.front - 0.2, along < c.front + 1.5 { wait = true; break }
             }
             c.waiting = wait
-            if !wait { c.s = next }
+            if !wait {
+                c.s = next
+                if let b = c.bay, c.s >= b - 0.0001 { c.s = b; c.parked = c.stay() }
+            } else { c.pull = min(c.pull, 0.5) }
             // fading in at the start, out at the end (it keeps driving while it fades)
             if c.front > c.to { c.alpha = max(0, c.alpha - CGFloat(dt) * 1.6); }
             else if c.alpha < 1 { c.alpha = min(1, c.alpha + CGFloat(dt) * 1.6) }
