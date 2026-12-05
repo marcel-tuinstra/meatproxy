@@ -50,4 +50,21 @@ public enum IdleMotion {
         for s in loop { if x < s.seconds { return (s.pose, s.mood) }; x -= s.seconds }
         return (first.pose, first.mood)
     }
+
+    /// Which step of the loop is on at time `t` (0: the loop starts over).
+    public static func step(_ loop: [Step], t: Double) -> Int {
+        let total = loop.reduce(0) { $0 + $1.seconds }
+        guard total > 0 else { return 0 }
+        var x = t.truncatingRemainder(dividingBy: total)
+        if x < 0 { x += total }
+        for (k, s) in loop.enumerated() { if x < s.seconds { return k }; x -= s.seconds }
+        return 0
+    }
+
+    /// How long the typing that opens a loop lasts: the quick type/typeB strokes at its start (0: it opens otherwise).
+    public static func burst(_ loop: [Step]) -> Double {
+        var n = 0.0
+        for s in loop { guard s.pose.hasPrefix("type"), s.seconds < 0.5 else { break }; n += s.seconds }
+        return n
+    }
 }

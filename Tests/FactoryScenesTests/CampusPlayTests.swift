@@ -81,26 +81,38 @@ struct CampusPlayTests {
         #expect(!CampusScene.greeting("local:3", 12).isEmpty)
     }
 
-    @Test(arguments: Synth.Sound.allCases) func everySoundIsShortCleanAndNotTooLoud(sound: Synth.Sound) {
-        for pitch in [0.8, 1.0, 1.3] {
-            let x = Synth.make(sound, pitch: pitch, seed: 7)
-            let seconds = Double(x.count) / Synth.rate
-            #expect(seconds > 0.1 && seconds < 4, "\(sound) lasts \(seconds) s")
+    @Test(arguments: SoundClips.Sound.allCases) func everyRecordingIsThereCleanAndNotTooLong(sound: SoundClips.Sound) {
+        let n = SoundClips.variants[sound] ?? 0
+        #expect(n >= 1)
+        for k in 1...max(1, n) {
+            let x = SoundClips.make(sound, variant: k)
+            let seconds = Double(x.count) / SoundClips.rate
+            // in the bundle, and short; only the murmur is a long loop
+            #expect(seconds > 0.15 && seconds < (sound == .murmur ? 30 : 6.5), "\(sound)\(k) lasts \(seconds) s")
             #expect(x.allSatisfy { $0.isFinite })
             let peak = x.map(abs).max() ?? 0
-            #expect(peak <= 0.61 && peak > 0.3, "\(sound) peaks at \(peak)")
+            #expect(peak <= 1 && peak > 0.3, "\(sound)\(k) peaks at \(peak)")
             // no click at either end: it starts and stops quietly
-            #expect(x.prefix(20).allSatisfy { abs($0) < 0.05 } && x.suffix(20).allSatisfy { abs($0) < 0.05 }, "\(sound) clicks")
-            // and something sounds in it
+            #expect(x.prefix(8).allSatisfy { abs($0) < 0.05 } && x.suffix(8).allSatisfy { abs($0) < 0.05 }, "\(sound)\(k) clicks")
             let rms = (x.map { $0 * $0 }.reduce(0, +) / Float(x.count)).squareRoot()
-            #expect(rms > 0.03, "\(sound) is almost silent")
+            #expect(rms > 0.01, "\(sound)\(k) is almost silent")
         }
     }
 
-    @Test func aDuckAndAPersonSoundALittleTheirOwn() {
-        #expect(Synth.make(.quack, pitch: 0.9, seed: 1) != Synth.make(.quack, pitch: 1.1, seed: 2))
-        #expect(Synth.make(.hello, pitch: 1, seed: 1) != Synth.make(.hello, pitch: 1, seed: 2))
-        // the same duck always the same quack
-        #expect(Synth.make(.quack, pitch: 1, seed: 3) == Synth.make(.quack, pitch: 1, seed: 3))
+    @Test func aRecordingPitchedOrCutShortStaysClean() {
+        let quack = SoundClips.make(.quack, variant: 1), higher = SoundClips.make(.quack, variant: 1, pitch: 1.1)
+        #expect(abs(Double(higher.count) - Double(quack.count) / 1.1) < 3)
+        let burst = SoundClips.make(.type, variant: 2, length: 1.2)
+        #expect(abs(Double(burst.count) / SoundClips.rate - 1.2) < 0.01)
+        #expect(burst.suffix(30).allSatisfy { abs($0) < 0.05 })
+    }
+
+    @Test func aDuckAndAVanKeepTheirOwnSoundButMoreThanOneIsHeard() {
+        // the same seed, the same recording
+        #expect(SoundClips.variant(.quack, seed: 3) == SoundClips.variant(.quack, seed: 3))
+        // and seeds spread over all of them
+        let picked = Set((0..<60).map { SoundClips.variant(.quack, seed: UInt64($0)) })
+        #expect(picked == Set(1...5))
+        #expect(Set((0..<60).map { SoundClips.variant(.honk, seed: UInt64($0)) }).count == 4)
     }
 }

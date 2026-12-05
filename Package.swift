@@ -20,7 +20,7 @@ let package = Package(
         // Reads the providers' own session files. Mac only (D8, D17).
         .target(name: "FactoryCollector", dependencies: ["FactoryCore"]),
         // The worlds, rendered with SpriteKit (D13). The model does not know about the renderer.
-        .target(name: "FactoryScenes", dependencies: ["FactoryCore"], resources: [.copy("Art")]),
+        .target(name: "FactoryScenes", dependencies: ["FactoryCore"], resources: [.copy("Art"), .copy("Sounds")]),
         // the Mac app; its brand assets (the app icon) ship as resources
         .executableTarget(name: "Meatproxy", dependencies: ["FactoryCore", "FactoryCollector", "FactoryScenes", .product(name: "SwiftTerm", package: "SwiftTerm")],
                           resources: [.copy("Brand")]),

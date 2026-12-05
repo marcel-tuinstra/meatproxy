@@ -1,288 +1,204 @@
 import AVFoundation
 import CoreGraphics
 
-/// The island's sounds (5 Dec): what answers when you click something on it, a honk, a quack, the balloon's burner.
-/// Made here from tones and noise (Synth), no recordings. Quiet by design, panned to where the thing is on screen, and
-/// off with one switch (Settings › This Mac › Sounds). The audio engine runs only while something sounds: it pauses a
-/// few seconds after the last one, so an idle Meatproxy keeps no audio device awake.
+/// The world's sounds (5–6 Dec): what answers when you click something on the island (a van's horn, a duck, the
+/// balloon's burner) and the workfloor at work (keyboards, a mouse, a desk phone, the murmur of a busy floor). Real
+/// recordings (CC0, Sounds/SOURCES.md), quiet by design, panned to where the thing is on screen, and off with one switch
+/// (Settings › This Mac › Sounds). The audio engine runs only while something sounds: it pauses a few seconds after the
+/// last one, so an idle Meatproxy keeps no audio device awake.
 public final class IslandSounds {
     public static let shared = IslandSounds()
     /// Settings › Sounds
-    public var on = true
+    public var on = true { didSet { if !on { hum(0); stopAll() } } }
     public var volume: Float = 0.6
 
     private let engine = AVAudioEngine()
     private var players: [AVAudioPlayerNode] = []
+    private let murmur = AVAudioPlayerNode()
     private var turn = 0
     private var buffers: [String: AVAudioPCMBuffer] = [:]
-    private let format = AVAudioFormat(standardFormatWithSampleRate: Synth.rate, channels: 1)!
+    private let format = AVAudioFormat(standardFormatWithSampleRate: SoundClips.rate, channels: 1)!
     private var rest: DispatchWorkItem?
     private var quietAt = DispatchTime.now()
+    // the murmur: its level now, the level it moves to, and when the floor last asked for it
+    private var humNow: Float = 0, humGoal: Float = 0, humAsked = Date.distantPast
+    private var humTimer: Timer?
 
-    /// `pan` -1 (left) … 1 (right); `pitch` and `seed` make one duck or one person sound a little their own.
-    public func play(_ s: Synth.Sound, pan: CGFloat = 0, pitch: Double = 1, seed: UInt64 = 1, gain: Float = 1) {
-        guard on, volume > 0 else { return }
-        let key = "\(s.rawValue)@\(Int(pitch * 100))#\(seed)"
-        let buffer: AVAudioPCMBuffer
-        if let b = buffers[key] { buffer = b } else {
-            let samples = Synth.make(s, pitch: pitch, seed: seed)
-            guard let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return }
-            b.frameLength = AVAudioFrameCount(samples.count)
-            samples.withUnsafeBufferPointer { src in b.floatChannelData![0].update(from: src.baseAddress!, count: samples.count) }
-            if buffers.count > 64 { buffers.removeAll() }
-            buffers[key] = b; buffer = b
+    /// `pan` -1 (left) … 1 (right); `seed` picks one of the recordings of it (a duck, a van, a person keeps theirs);
+    /// `variant` names one (1-based) instead; `pitch` makes one sound a little its own; `length` cuts it short with a
+    /// fade (a burst of typing).
+    public func play(_ s: SoundClips.Sound, pan: CGFloat = 0, pitch: Double = 1, seed: UInt64 = 1, variant: Int? = nil,
+                     gain: Float = 1, length: Double? = nil) {
+        guard on, volume > 0, let buffer = buffer(s, variant: variant ?? SoundClips.variant(s, seed: seed), pitch: pitch, length: length) else { return }
+        guard start() else { return }
+        let p = players[turn % players.count]; turn += 1
+        p.stop()
+        p.pan = Float(max(-1, min(1, pan))) * 0.8
+        p.volume = volume * gain * SoundClips.mix[s, default: 0.5]
+        p.scheduleBuffer(buffer, at: nil, options: [])
+        p.play()
+        let end = DispatchTime.now() + Double(buffer.frameLength) / SoundClips.rate
+        if end > quietAt { quietAt = end }
+        restLater()
+    }
+
+    /// The workfloor's murmur, 0 (silent) … 1 (a full, busy floor). The floor asks every frame while it shows; when
+    /// it stops asking (you left the floor, the window hid) the murmur fades out by itself.
+    public func hum(_ level: Float) {
+        humGoal = on ? max(0, min(1, level)) : 0
+        humAsked = Date()
+        guard humGoal > 0, humTimer == nil, start(), let b = buffer(.murmur, variant: 1, pitch: 1, length: nil) else { return }
+        if !murmur.isPlaying {
+            murmur.volume = 0
+            murmur.scheduleBuffer(b, at: nil, options: [.loops])
+            murmur.play()
         }
+        let t = Timer(timeInterval: 1 / 30, repeats: true) { [weak self] _ in self?.fadeHum() }
+        RunLoop.main.add(t, forMode: .common)
+        humTimer = t
+    }
+
+    private func fadeHum() {
+        if Date().timeIntervalSince(humAsked) > 0.6 { humGoal = 0 }
+        // a second or so to swell or settle
+        humNow += (humGoal - humNow) * 0.06
+        if abs(humGoal - humNow) < 0.002 { humNow = humGoal }
+        murmur.volume = volume * humNow * SoundClips.mix[.murmur, default: 0.3]
+        if humNow == 0 && humGoal == 0 {
+            murmur.stop(); humTimer?.invalidate(); humTimer = nil
+            restLater()
+        }
+    }
+
+    private func start() -> Bool {
         if players.isEmpty {
-            for _ in 0..<8 {
+            for _ in 0..<10 {
                 let p = AVAudioPlayerNode()
                 engine.attach(p); engine.connect(p, to: engine.mainMixerNode, format: format)
                 players.append(p)
             }
+            engine.attach(murmur); engine.connect(murmur, to: engine.mainMixerNode, format: format)
         }
-        if !engine.isRunning { do { try engine.start() } catch { return } }
-        let p = players[turn % players.count]; turn += 1
-        p.stop()
-        p.pan = Float(max(-1, min(1, pan))) * 0.8
-        p.volume = volume * gain
-        p.scheduleBuffer(buffer, at: nil, options: [])
-        p.play()
-        // the engine rests once everything has sounded
-        let now = DispatchTime.now()
-        let end = now + Double(buffer.frameLength) / Synth.rate
-        if end > quietAt { quietAt = end }
+        if !engine.isRunning { do { try engine.start() } catch { return false } }
+        return true
+    }
+
+    /// The engine rests once everything has sounded and the murmur is still.
+    private func restLater() {
         rest?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.players.forEach { $0.stop() }; self?.engine.pause() }
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, self.humTimer == nil else { return }
+            self.players.forEach { $0.stop() }; self.engine.pause()
+        }
         rest = w
-        DispatchQueue.main.asyncAfter(deadline: quietAt + 2, execute: w)
+        DispatchQueue.main.asyncAfter(deadline: max(quietAt, .now()) + 2, execute: w)
+    }
+
+    private func stopAll() { players.forEach { $0.stop() } }
+
+    private func buffer(_ s: SoundClips.Sound, variant k: Int, pitch: Double, length: Double?) -> AVAudioPCMBuffer? {
+        let key = "\(s.rawValue)\(k)@\(Int(pitch * 100))/\(length.map { Int($0 * 100) } ?? 0)"
+        if let b = buffers[key] { return b }
+        let samples = SoundClips.make(s, variant: k, pitch: pitch, length: length)
+        guard !samples.isEmpty, let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return nil }
+        b.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { src in b.floatChannelData![0].update(from: src.baseAddress!, count: samples.count) }
+        if buffers.count > 96 { buffers.removeAll() }
+        buffers[key] = b
+        return b
     }
 }
 
-/// The island's sounds as samples (mono, 44.1 kHz, -1…1): pure functions, so a test can listen without a speaker.
-/// Every sound fades in and out (no click at either end) and stays under full scale.
-public enum Synth {
+/// The recordings, as samples (mono, 44.1 kHz, -1…1): read from the bundle once, then pitched and cut here, so a test
+/// can listen without a speaker. Every clip fades in and out (no click at either end).
+public enum SoundClips {
     public static let rate = 44_100.0
 
     public enum Sound: String, CaseIterable, Sendable {
-        /// a van's horn, two short blasts; the balloon's burner; a duck; a perched bird or one in the sky; a pigeon's
-        /// coo; a squirrel's chatter; rain (and a far rumble) from a cloud; an islet's plop; someone saying hi
-        case honk, burner, quack, chirp, coo, chatter, rain, plop, hello
+        // the island: a van's horn, a duck, the balloon's burner, a robin, wings taking off (a flock, one pigeon), a
+        // dove's coo, a squirrel scolding, a shower from a cloud, a pebble in the pond, someone whistling hello
+        case honk, quack, burner, chirp, takeoff, coo, chatter, rain, plop, whistle
+        // the workfloor: typing, a mouse click, a desk phone, a spoon in a mug, the coffee machine, the printer, a chair,
+        // a stapler, and the murmur of the floor
+        case type, click, phone, spoon, coffee, printer, chair, stapler, murmur
     }
 
-    public static func make(_ s: Sound, pitch: Double = 1, seed: UInt64 = 1) -> [Float] {
-        var out: [Float]
-        switch s {
-        case .honk: out = honk(pitch)
-        case .burner: out = burner(seed)
-        case .quack: out = quack(pitch, seed)
-        case .chirp: out = chirp(pitch, seed)
-        case .coo: out = coo(pitch)
-        case .chatter: out = chatter(pitch, seed)
-        case .rain: out = rain(seed)
-        case .plop: out = plop(pitch)
-        case .hello: out = hello(pitch, seed)
-        }
-        return finish(out, peak: peaks[s] ?? 0.5)
+    /// How many recordings each sound has (honk1 … honk4 in Sounds/).
+    public static let variants: [Sound: Int] = [
+        .honk: 4, .quack: 5, .burner: 1, .chirp: 3, .takeoff: 2, .coo: 3, .chatter: 3, .rain: 1, .plop: 1, .whistle: 6,
+        .type: 6, .click: 3, .phone: 1, .spoon: 2, .coffee: 1, .printer: 1, .chair: 4, .stapler: 1, .murmur: 1,
+    ]
+
+    /// How loud each sits in the mix (every clip is cut to the same peak): the island's answers in front, the
+    /// workfloor's work in the background.
+    static let mix: [Sound: Float] = [
+        .honk: 0.45, .quack: 0.75, .burner: 0.7, .chirp: 0.5, .takeoff: 0.45, .coo: 0.7, .chatter: 0.5, .rain: 0.55,
+        .plop: 0.6, .whistle: 0.45,
+        .type: 0.16, .click: 0.14, .phone: 0.22, .spoon: 0.2, .coffee: 0.22, .printer: 0.18, .chair: 0.18, .stapler: 0.22,
+        .murmur: 0.3,
+    ]
+
+    /// Which recording `seed` picks (1-based).
+    public static func variant(_ s: Sound, seed: UInt64) -> Int {
+        let n = UInt64(max(1, variants[s] ?? 1))
+        // splitmix64: neighbouring seeds land on different recordings
+        var z = seed &+ 0x9E37_79B9_7F4A_7C15
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return Int((z ^ (z >> 31)) % n) + 1
     }
 
-    static let peaks: [Sound: Float] = [.honk: 0.5, .burner: 0.55, .quack: 0.6, .chirp: 0.35, .coo: 0.45, .chatter: 0.4,
-                                        .rain: 0.35, .plop: 0.45, .hello: 0.45]
-
-    // MARK: the sounds
-
-    static func honk(_ p: Double) -> [Float] {
-        // two blasts of a two-note horn (a third apart), a little rough, as a small van's
-        var out: [Float] = []
-        for blast in 0..<2 {
-            let len = blast == 0 ? 0.15 : 0.22
-            var x = tone(len) { t in
-                let a = sin(2 * .pi * 370 * p * t), b = sin(2 * .pi * 466 * p * t)
-                return tanh(2.2 * a) * 0.5 + tanh(2.2 * b) * 0.5
-            }
-            x = lowpass(x, 2400)
-            out += envelope(x, attack: 0.008, release: 0.03)
-            if blast == 0 { out += silence(0.07) }
+    /// One recording, pitched (1.1: a little higher and that much shorter) and cut to `length` seconds.
+    public static func make(_ s: Sound, variant k: Int, pitch: Double = 1, length: Double? = nil) -> [Float] {
+        var x = clip("\(s.rawValue)\(k)")
+        guard !x.isEmpty else { return [] }
+        if abs(pitch - 1) > 0.005 { x = resample(x, by: pitch) }
+        if let length, Double(x.count) / rate > length {
+            x = fade(Array(x.prefix(max(2, Int(length * rate)))), out: 0.06)
         }
-        return out
-    }
-
-    static func burner(_ seed: UInt64) -> [Float] {
-        // a roar of gas: low noise with a flutter, a deep rumble under it, a quick "fwoom" in and a tail out
-        var r = SeededRandom(mix(seed, 77))
-        let n = noise(1.9, &r)
-        let roar = lowpass(n, 900), rumble = bandpass(n, 160, q: 0.9)
-        var x = [Float](repeating: 0, count: n.count)
-        for i in x.indices {
-            let t = Double(i) / rate
-            let flutter = 1 + 0.25 * sin(2 * .pi * 13 * t) + 0.1 * sin(2 * .pi * 31 * t)
-            x[i] = Float(flutter) * (roar[i] * 0.8 + rumble[i] * 1.6)
-        }
-        return envelope(x, attack: 0.09, release: 0.5)
-    }
-
-    static func quack(_ p: Double, _ seed: UInt64) -> [Float] {
-        // a buzzy nasal voice that drops in pitch, through two "duck" formants: qua-ack
-        var r = SeededRandom(mix(seed, 5))
-        let len = 0.27, f0 = 520 * p * Double(r.range(0.94, 1.06))
-        var phase = 0.0
-        let src = tone(len) { t in
-            let f = f0 * (1 - 0.32 * min(1, t / len))
-            phase += f / rate
-            let saw = 2 * (phase - floor(phase)) - 1
-            return saw + 0.15 * Double(r.range(-1, 1))
-        }
-        let a = bandpass(src, 950, q: 3), b = bandpass(src, 1750, q: 4)
-        var x = zip(a, b).map { $0 * 1.0 + $1 * 0.7 }
-        // the "qua" and the "ack": a dip between
-        for i in x.indices { let t = Double(i) / rate; x[i] *= Float(t < 0.07 ? 1 : (t < 0.1 ? 0.55 : 1)) }
-        return envelope(x, attack: 0.012, release: 0.06)
-    }
-
-    static func chirp(_ p: Double, _ seed: UInt64) -> [Float] {
-        // three quick rising whistles
-        var r = SeededRandom(mix(seed, 9))
-        var out: [Float] = []
-        for k in 0..<3 {
-            let len = 0.06 + Double(r.range(0, 0.02)), lo = 3100 * p * Double(r.range(0.95, 1.05)), hi = lo * 1.38
-            var phase = 0.0
-            let x = tone(len) { t in phase += (lo + (hi - lo) * t / len) / rate; return sin(2 * .pi * phase) }
-            out += envelope(x, attack: 0.008, release: 0.025)
-            if k < 2 { out += silence(0.035 + Double(r.range(0, 0.02))) }
-        }
-        return out
-    }
-
-    static func coo(_ p: Double) -> [Float] {
-        // a pigeon's "roo-coo": two soft hollow notes, the second lower and longer
-        var out: [Float] = []
-        for (len, f, gap) in [(0.2, 330.0, 0.09), (0.32, 290.0, 0.0)] {
-            var phase = 0.0
-            let x = tone(len) { t in
-                let ff = f * p * (1 - 0.08 * t / len) * (1 + 0.012 * sin(2 * .pi * 16 * t))
-                phase += ff / rate
-                return sin(2 * .pi * phase) + 0.3 * sin(4 * .pi * phase)
-            }
-            out += envelope(lowpass(x, 1200), attack: 0.04, release: 0.08)
-            out += silence(gap)
-        }
-        return out
-    }
-
-    static func chatter(_ p: Double, _ seed: UInt64) -> [Float] {
-        // a squirrel scolding: a fast run of little clicks and chips
-        var r = SeededRandom(mix(seed, 13))
-        var out: [Float] = []
-        for k in 0..<9 {
-            let len = 0.028, f = 2300 * p * Double(r.range(0.9, 1.15))
-            let n = noise(len, &r)
-            let x = tone(len) { t in sin(2 * .pi * f * t) * exp(-t * 90) }
-            let chip = zip(x, bandpass(n, 3200, q: 2)).map { $0 * 0.8 + $1 * 0.6 }
-            out += envelope(chip, attack: 0.006, release: 0.01)
-            if k < 8 { out += silence(0.03 + Double(r.range(0, 0.02))) }
-        }
-        return out
-    }
-
-    static func rain(_ seed: UInt64) -> [Float] {
-        // a soft shower: hiss, drops, and a far roll of thunder under it at the start
-        var r = SeededRandom(mix(seed, 21))
-        let len = 3.6
-        let n = noise(len, &r)
-        var x = highpass(n, 1400).map { $0 * 0.5 }
-        let rumble = lowpass(lowpass(noise(len, &r), 120), 120)
-        let count = x.count
-        for i in 0..<count {
-            let t = Double(i) / rate
-            x[i] += rumble[i] * Float(6 * max(0, 1 - t / 2.2) * min(1, t / 0.4))
-        }
-        // drops: short high blips at random
-        for _ in 0..<Int(len * 28) {
-            let at = Int(r.range(0, CGFloat(count - 2000))), f = Double(r.range(1600, 3400)), g = Float(r.range(0.15, 0.5))
-            for k in 0..<1500 { let t = Double(k) / rate; x[at + k] += g * Float(sin(2 * .pi * f * t * (1 - t * 6)) * exp(-t * 140)) }
-        }
-        return envelope(x, attack: 0.4, release: 1.1)
-    }
-
-    static func plop(_ p: Double) -> [Float] {
-        // a pebble into still water: a bright drop that falls fast
-        var phase = 0.0
-        let x = tone(0.2) { t in phase += 900 * p * exp(-t * 9) / rate + 160 / rate; return sin(2 * .pi * phase) * exp(-t * 14) }
-        return envelope(x, attack: 0.003, release: 0.04)
-    }
-
-    static func hello(_ p: Double, _ seed: UInt64) -> [Float] {
-        // a little babble in someone's own voice, two to four syllables, up at the end: "hi there!"
-        var r = SeededRandom(mix(seed, 3))
-        let syllables = 2 + Int(r.next() * 3)
-        var out: [Float] = []
-        for k in 0..<syllables {
-            let len = 0.07 + Double(r.range(0, 0.04)), f = 250 * p * Double(r.range(0.85, 1.2)) * (k == syllables - 1 ? 1.25 : 1)
-            let vowel = Double(r.range(700, 1100))
-            var phase = 0.0
-            let src = tone(len) { t in
-                phase += f * (1 + (k == syllables - 1 ? 0.25 * t / len : -0.05 * t / len)) / rate
-                return tanh(2 * sin(2 * .pi * phase))
-            }
-            let a = bandpass(src, vowel, q: 2.5), b = bandpass(src, vowel * 2.1, q: 3)
-            out += envelope(zip(a, b).map { $0 + $1 * 0.5 }, attack: 0.01, release: 0.025)
-            if k < syllables - 1 { out += silence(0.03 + Double(r.range(0, 0.02))) }
-        }
-        return out
+        return fade(x, out: 0.005)
     }
 
     // MARK: the parts
 
-    /// a seed of its own for each sound (SeededRandom keeps only odd seeds: 4 and 5 would be one)
-    static func mix(_ seed: UInt64, _ k: UInt64) -> UInt64 { (seed &+ k) &* 0x9E37_79B9_7F4A_7C15 ^ (k << 17) }
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var clips: [String: [Float]] = [:]
 
-    static func tone(_ seconds: Double, _ f: (Double) -> Double) -> [Float] {
-        let n = Int(seconds * rate)
-        return (0..<n).map { Float(f(Double($0) / rate)) }
+    /// The recording `name` from Sounds/, decoded once.
+    static func clip(_ name: String) -> [Float] {
+        lock.lock(); defer { lock.unlock() }
+        if let c = clips[name] { return c }
+        var out: [Float] = []
+        if let url = Bundle.module.url(forResource: name, withExtension: "caf", subdirectory: "Sounds"),
+           let f = try? AVAudioFile(forReading: url),
+           let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)),
+           (try? f.read(into: b)) != nil, let ch = b.floatChannelData, b.frameLength > 1 {
+            out = Array(UnsafeBufferPointer(start: ch[0], count: Int(b.frameLength)))
+            let r = f.processingFormat.sampleRate
+            if abs(r - rate) > 1 { out = resample(out, by: r / rate) }
+            out = fade(out, out: 0.005, in: 0.003)
+        }
+        clips[name] = out
+        return out
     }
-    static func silence(_ seconds: Double) -> [Float] { [Float](repeating: 0, count: Int(seconds * rate)) }
-    static func noise(_ seconds: Double, _ r: inout SeededRandom) -> [Float] { (0..<Int(seconds * rate)).map { _ in Float(r.range(-1, 1)) } }
 
-    /// A linear fade in and a smooth fade out.
-    static func envelope(_ x: [Float], attack: Double, release: Double) -> [Float] {
-        let a = max(1, Int(attack * rate)), r = max(1, Int(release * rate)), n = x.count
-        return x.enumerated().map { i, v in
-            var g: Float = 1
-            if i < a { g = Float(i) / Float(a) }
-            if i >= n - r { g *= Float(0.5 - 0.5 * cos(.pi * Double(n - 1 - i) / Double(r))) }
-            return v * g
+    /// Played `by` times as fast: higher and shorter (linear, fine for the small shifts used here).
+    static func resample(_ x: [Float], by f: Double) -> [Float] {
+        let n = Int(Double(x.count) / f)
+        guard n > 1, x.count > 1 else { return x }
+        return (0..<n).map { i in
+            let p = Double(i) * f, k = Int(p), t = Float(p - Double(k))
+            return k + 1 < x.count ? x[k] * (1 - t) + x[k + 1] * t : x[x.count - 1]
         }
     }
 
-    /// Scaled so its loudest sample is `peak`; the ends set to zero.
-    static func finish(_ x: [Float], peak: Float) -> [Float] {
-        let m = x.map(abs).max() ?? 0
-        guard m > 0 else { return x }
-        var y = x.map { $0 / m * peak }
-        if !y.isEmpty { y[0] = 0; y[y.count - 1] = 0 }
+    /// A smooth fade out over the last `out` seconds (and a fade in), the very ends set to zero.
+    static func fade(_ x: [Float], out: Double, in a: Double = 0) -> [Float] {
+        var y = x
+        let n = y.count, r = min(n, max(1, Int(out * rate))), s = min(n, Int(a * rate))
+        for i in 0..<s { y[i] *= Float(i) / Float(s) }
+        for i in 0..<r { y[n - 1 - i] *= Float(0.5 - 0.5 * cos(.pi * Double(i) / Double(r))) }
+        if n > 0 { y[0] = 0; y[n - 1] = 0 }
         return y
-    }
-
-    // RBJ biquads
-    static func biquad(_ x: [Float], _ b0: Double, _ b1: Double, _ b2: Double, _ a0: Double, _ a1: Double, _ a2: Double) -> [Float] {
-        var y = [Float](repeating: 0, count: x.count)
-        var x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0
-        for i in x.indices {
-            let v = Double(x[i])
-            let o = (b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0
-            x2 = x1; x1 = v; y2 = y1; y1 = o
-            y[i] = Float(o)
-        }
-        return y
-    }
-    static func lowpass(_ x: [Float], _ f: Double, q: Double = 0.707) -> [Float] {
-        let w = 2 * .pi * f / rate, al = sin(w) / (2 * q), c = cos(w)
-        return biquad(x, (1 - c) / 2, 1 - c, (1 - c) / 2, 1 + al, -2 * c, 1 - al)
-    }
-    static func highpass(_ x: [Float], _ f: Double, q: Double = 0.707) -> [Float] {
-        let w = 2 * .pi * f / rate, al = sin(w) / (2 * q), c = cos(w)
-        return biquad(x, (1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al)
-    }
-    static func bandpass(_ x: [Float], _ f: Double, q: Double) -> [Float] {
-        let w = 2 * .pi * f / rate, al = sin(w) / (2 * q), c = cos(w)
-        return biquad(x, al, 0, -al, 1 + al, -2 * c, 1 - al)
     }
 }
