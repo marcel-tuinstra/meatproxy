@@ -452,10 +452,11 @@
       sub.box(i + L / 2 - 1.1, j - Wd, z + 4.6, i + L / 2, j + Wd, z + 25, tint(col, .1), {deco: {front: [[i + L / 2 - 1, z + 13, i + L / 2 - .12, z + 22, (window.__NIGHT ? "#5a7aa8" : "!#9fd0ff")]], right: [[j - Wd + .14, z + 13, j + Wd - .14, z + 22, (window.__NIGHT ? "#5a7aa8" : "!#9fd0ff")], [j - Wd + .08, z + 7, j - Wd + .34, z + 9.4, "!#fff3c0"], [j + Wd - .34, z + 7, j + Wd - .08, z + 9.4, "!#fff3c0"]]}});
       for (const a of [i - L / 2 + .75, i + L / 2 - .75]) { wheel(sub, true, a, j + Wd - .02, z, 5, .12); }
       sub.box(i - .4, j - .4, z + H, i + .5, j + .3, z + H + 4, "#9aa3b4");
-      // the menu board on an easel by the hatch
-      sub.box(i - L / 2 - .1, j + Wd + .9, z, i - L / 2 + .02, j + Wd + 1.0, z + 14, "#5a3a2a");
+      // the menu board on an easel behind its rear end, level with the hatch: off the sidewalk, where people walk
+      sub.box(i - L / 2 - .5, j + Wd - .14, z, i - L / 2 - .38, j + Wd - .04, z + 14, "#5a3a2a");
     });
-    W.box(i - L / 2 - .5, j + Wd + .9, z + 5, i - L / 2 + .4, j + Wd + 1.0, z + 16, "#2a2433", {deco: {front: [[i - L / 2 - .44, z + 13.4, i - L / 2 + .34, z + 14, "!#fff3d6"], [i - L / 2 - .44, z + 11.4, i - L / 2 + .2, z + 12, "!#fff3d6"], [i - L / 2 - .44, z + 9.4, i - L / 2 + .3, z + 10, "!#fff3d6"], [i - L / 2 - .44, z + 7.4, i - L / 2 + .1, z + 8, "!#ffd04a"]]}});
+    const a0 = i - L / 2 - .95;
+    W.box(a0, j + Wd - .14, z + 5, a0 + .9, j + Wd - .04, z + 16, "#2a2433", {deco: {front: [[a0 + .06, z + 13.4, a0 + .84, z + 14, "!#fff3d6"], [a0 + .06, z + 11.4, a0 + .7, z + 12, "!#fff3d6"], [a0 + .06, z + 9.4, a0 + .8, z + 10, "!#fff3d6"], [a0 + .06, z + 7.4, a0 + .6, z + 8, "!#ffd04a"]]}});
     W.pool(i - .5, j + Wd + 1, z, 56, "#ffd98a", .55);
     W.shadow(i - L / 2, j - Wd, i + L / 2, j + Wd, 20, z, .6);
   };

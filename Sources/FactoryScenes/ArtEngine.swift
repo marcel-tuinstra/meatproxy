@@ -348,6 +348,9 @@ public struct CampusArt {
     public var jets: [[CGPoint]] = [], vents: [(at: CGPoint, on: String)] = []
     /// the vans that drive: each along its road (i or j) in its lane, drawn at `at`, driving from `from` to `to` (tiles)
     public var cars: [Traffic.Car] = []
+    /// how far each duck paddles round where it was drawn (tiles), by its name: the art made sure that round stays on
+    /// the water, clear of the bank, the islet, the bridge, the reeds and the other ducks' rounds
+    public var ducks: [String: CGFloat] = [:]
     public struct Rack { public var c: Int, r: Int, pts: [CGPoint] }
     public var storeys: [Storey], fountain: CGPoint
     /// what you can click, in tiles: "building:claude", "building:chatgpt", "building:engine", "fountain"
@@ -378,6 +381,8 @@ public struct CampusArt {
         }
         jets = ((d["jets"] as? [[Any]]) ?? []).map { $0.map(point) }
         vents = ((d["vents"] as? [[String: Any]]) ?? []).map { (point($0["at"]), $0["on"] as? String ?? "") }
+        ducks = Dictionary(((d["ducks"] as? [[String: Any]]) ?? []).compactMap { e in (e["id"] as? String).map { ($0, num(e["r"])) } },
+                           uniquingKeysWith: { a, _ in a })
         cars = ((d["cars"] as? [[String: Any]]) ?? []).compactMap { c in
             guard let id = c["id"] as? String else { return nil }
             return Traffic.Car(id: id, alongI: (c["axis"] as? String ?? "i") == "i", at: num(c["at"]), lane: num(c["lane"]), len: num(c["len"]),
