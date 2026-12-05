@@ -1168,6 +1168,8 @@ final class AppModel: ObservableObject {
         if let g = promotedGate(d, in: p) {
             return "You said yes \(g.streak) times in a row to \(g.name.lowercased()): it asks to stop asking"
         }
+        // a release of yours goes out where shipping is off: say so, so its to-dos don't read as the CEO overstepping
+        if let f, let line = f.yourReleaseLine(behind: d, shippingOff: f.takesMandate && mandate(p.root).mode(.ship) == .off) { return line }
         if let w = d.workstream {
             if let idea = f?.ideas.first(where: { $0.workstream == w || $0.decision == d.id }) { return "From your idea: \(idea.title)" }
             if let src = f?.workstreams.first(where: { $0.id == w })?.source, !src.isEmpty { return WorkstreamRow.origin(src) }

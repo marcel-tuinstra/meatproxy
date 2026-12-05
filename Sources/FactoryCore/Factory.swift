@@ -93,6 +93,30 @@ public struct Factory: Sendable, Hashable {
             return !(latest?.status == .open || latest?.status == .yes)
         }
     }
+    /// The releases you started yourself (`from: you`, ship or store) that a question or to-do of the CEO's follows from:
+    /// they share a workstream. Such a release goes out even where the mandate keeps shipping off, so a to-do that
+    /// carries it on says whose release it is (oldest first).
+    public func yourReleases(behind d: FactoryDecision) -> [FactoryDecision] {
+        guard !d.fromYou, !d.workstreams.isEmpty else { return [] }
+        let ws = Set(d.workstreams)
+        return decisions.filter { r in
+            r.fromYou && r.status == .yes && ["ship", "store"].contains(r.kind.lowercased()) && !ws.isDisjoint(with: r.workstreams)
+        }.sorted { ($0.answered ?? $0.asked ?? .distantPast, $0.id) < ($1.answered ?? $1.asked ?? .distantPast, $1.id) }
+    }
+    /// "Follows your own release of W-008 and W-006 (Thu 3 Dec, Fri 4 Dec). Shipping is off: the CEO carries this on
+    /// only because you released it." nil when no release of yours is behind it.
+    public func yourReleaseLine(behind d: FactoryDecision, shippingOff: Bool, timeZone: TimeZone = .current) -> String? {
+        let rs = yourReleases(behind: d)
+        guard !rs.isEmpty else { return nil }
+        var ids: [String] = [], days: [String] = []
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.timeZone = timeZone; f.dateFormat = "EEE d MMM"
+        for r in rs {
+            for w in r.workstreams where !ids.contains(w) { ids.append(w) }
+            if let t = r.answered ?? r.asked, !days.contains(f.string(from: t)) { days.append(f.string(from: t)) }
+        }
+        let line = "Follows your own release of \(NeedsYou.list(ids))" + (days.isEmpty ? "" : " (\(days.joined(separator: ", ")))")
+        return shippingOff ? line + ". Shipping is off: the CEO carries this on only because you released it." : line
+    }
     /// How many things wait for you on this factory: every open question and to-do, and its finished work as one
     /// release. The one count that the Needs you segment, the Overview tab, its card, the CEO's plate and ⌘K all show.
     public var waiting: Int { openDecisions.count + (readyToRelease.isEmpty ? 0 : 1) }
@@ -762,7 +786,7 @@ public struct FactoryMandate: Hashable, Sendable {
         # it wins over autonomy.yml and the playbook. Change it in Meatproxy, not here.
         level: \(level.rawValue)            # assistant | hybrid | dark | custom
         role: \(role.rawValue)        # orchestrator (delegates all work) | hands-on (may do small things itself)
-        items:                    # ask: a yes/no question first · notify: do it, say so in the briefing · off: never
+        items:                    # ask: a yes/no question first · notify: do it, say so in the briefing · off: never on its own (a release the user starts, from: you, still goes)
 
         """
         for i in Item.allCases {
