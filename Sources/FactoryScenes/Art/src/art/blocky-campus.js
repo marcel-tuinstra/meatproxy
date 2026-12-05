@@ -168,10 +168,11 @@
     stringLights(W, obj, [[36.4, 27.4], [47.6, 27.4], [47.6, 38.4], [36.4, 38.4]], zp, NIGHT);
     // bikes at a rack on the plaza's edge
     for (const [k, c] of [[0, "#e0473a"], [1, "#3f6fd8"], [2, "#3fae6a"]]) obj(w => { Pr.bike(w, 36.6, 29.4 + k * 1.4, zp, {col: c, face: "SE"}); w.box(36.4, 29.4 + k * 1.4 - .03, zp, 36.48, 29.4 + k * 1.4 + .03, zp + 9, "#9aa3b4"); w.box(36.4, 29.4 + k * 1.4 - .03, zp + 8.2, 37.1, 29.4 + k * 1.4 + .03, zp + 9, "#9aa3b4"); });
-    // the food truck by the plaza, parked on the road with its hatch to the sidewalk
-    obj(w => Pr.foodTruck(w, 40.2, 22.5, -1.4, {name: "TACO BYTE", font: GAME}), {id: "foodtruck"});
+    // the food truck by the plaza, parked against the kerb with its hatch to the sidewalk: the vans drive past it in the
+    // other lane (its awning and its menu board stay out of their way)
+    obj(w => Pr.foodTruck(w, 40.2, 23.5, -1.4, {name: "TACO BYTE", font: GAME}), {id: "foodtruck"});
     // its roof vent steams (the app): where (art units), and what it sits on
-    const vents = [{at: P(40.25, 22.45, -1.4 + 38.5), on: "foodtruck"}];
+    const vents = [{at: P(40.25, 23.45, -1.4 + 38.5), on: "foodtruck"}];
     for (const [a, b, o] of [[41.0, 28.6, {pose: "idle", view: "NE"}], [39.9, 28.8, {pose: "mug", view: "NE"}], [45.6, 34.2, {pose: "wave", view: "SW", mood: "happy"}], [40.2, 36.6, {pose: "read", view: "SE"}], [38.4, 36.4, {pose: "mug", view: "SW"}]])
       npc(["pm", "tester", "devops", "dev", "designer"][Math.floor(a + b) % 5], Math.floor(a * 3 + b), o.pose, o.view, a, b, zp, o.mood);
     npc("sales", 7, "sit", "SE", 36.95, 33.4, zp + 3.2);
@@ -204,17 +205,18 @@
     for (const [a, b] of [[26.6, 20.86], [37.4, 25.14], [29.4, 16.6], [34.6, 27.4]]) obj(w => Pr.bollard(w, a, b, 1.6, "#3a3550"));
     obj(w => Pr.hydrant(w, 23.4, 20.88, 1.6)); obj(w => Pr.postBox(w, 46.4, 20.4, 1.6)); obj(w => Pr.bin(w, 20, 19.12, 1.6, "#3a6a4a")); obj(w => Pr.bin(w, 34.4, 38, 1.6, "#3a6a4a"));
     // the vans drive (the app): each along its road, the way it faces, from one turning circle to the other. Along i in
-    // the lane past the food truck's hatch (j 24.2), along j in the lane at i 31. Where each is drawn (at), its lane, the
-    // stretch it drives (from, to, in tiles along its axis), its length
+    // the lane clear of the food truck (j 22), along j in the lane at i 31. Where each is drawn (at), its lane, the
+    // stretch it drives (from, to, in tiles along its axis: it fades in and out short of the turning circles' grass), its
+    // length
     const cars = [];
     const car = (k, axis, at, lane, len, o) => {
       const [a, b] = axis === "i" ? [at, lane] : [lane, at];
       obj(w => Pr.van(w, a, b, -1.4, {...o, len, face: axis === "i" ? "SE" : "SW", drives: true}), {id: "car:" + k});
-      cars.push({id: "car:" + k, axis, at, lane, len, from: axis === "i" ? 7 : 7, to: axis === "i" ? 54.5 : 42.5});
+      cars.push({id: "car:" + k, axis, at, lane, len, from: 8, to: axis === "i" ? 53.2 : 41.2});
     };
-    car(0, "i", 16, 24.2, 3.2, {logo: "POST", col: "#f2efe6", stripe: "#e0473a", font: GAME});
+    car(0, "i", 16, 22, 3.2, {logo: "POST", col: "#f2efe6", stripe: "#e0473a", font: GAME});
     car(1, "j", 36, 31, 2.6, {col: "#ffd04a", stripe: "#2a2433", h: 22});
-    car(2, "i", 48, 24.2, 2.6, {col: "#5ab0e0", stripe: "#fff8ec", h: 22});
+    car(2, "i", 48, 22, 2.6, {col: "#5ab0e0", stripe: "#fff8ec", h: 22});
 
     /* ---------- the mine and the assay office (the self-improving loop): in the small park east of the
        ChatGPT building. A headframe over a shaft at the park's edge, the portal in the cliff below it with a ledge, rails
@@ -256,11 +258,16 @@
     const waterT = []; m.each((i, j, t) => { if (t === "water") waterT.push([i, j]); });
     Pr.water(W, waterT, -2.4, "#3a82c8");
     obj(w => { w.box(14, 35, -5, 16.4, 37, 1, "#5cb04e", {deco: {top: [[14.2, 35.2, 16.2, 36.8, "#55a648"]]}}); Pr.tree(w, "cherry", 15.2, 36, 1, .6); });
-    obj(w => Pr.duck(w, 14.4, 37.3, -2.4, {white: true, swims: true}), {id: "duck:SW:island"});
+    obj(w => Pr.duck(w, 15.2, 38.1, -2.4, {white: true, swims: true}), {id: "duck:SW:island"});
     obj(w => bridge(w, 16.2, 21.8, 35.6));
     for (const [a, b, n] of [[9.4, 34, 6], [19.6, 38.6, 5], [11, 39.4, 5]]) obj(w => Pr.reeds(w, a, b, -2.4, n));
     for (const [a, b, fl] of [[11.4, 34.4, 1], [18.6, 36.8, 0], [12.6, 38.4, 1], [17.4, 33.4, 0]]) obj(w => Pr.lily(w, a, b, -2.3, fl));
-    for (const [k, [a, b, o]] of [[12, 36, {}], [13, 37.6, {white: true, dir: "SE"}], [18.4, 38, {dir: "SE"}], [17.2, 34.4, {}], [11.4, 37.2, {white: true}]].entries()) obj(w => Pr.duck(w, a, b, -2.4, {...o, swims: true}), {id: "duck:" + (o.dir || "SW") + ":" + k});
+    const duckSpots = [[11.8, 35.6, {}], [13, 37.8, {white: true, dir: "SE"}], [18.4, 38, {dir: "SE"}], [17.2, 34.4, {}], [10.4, 37.4, {white: true}]];
+    for (const [k, [a, b, o]] of duckSpots.entries()) obj(w => Pr.duck(w, a, b, -2.4, {...o, swims: true}), {id: "duck:" + (o.dir || "SW") + ":" + k});
+    // how far each duck may paddle round its spot (tiles), so it never touches the bank, the islet, the bridge, the reeds
+    // or another duck: the largest round that stays on water with room to spare, and clear of the others' rounds
+    const ducks = swimRounds([[15.2, 38.1, "duck:SW:island"], ...duckSpots.map(([a, b, o], k) => [a, b, "duck:" + (o.dir || "SW") + ":" + k])],
+      waterT, [[14, 35, 16.4, 37], [16.2, 35.6, 21.8, 36.6], [9, 33.6, 9.8, 34.4], [19.2, 38.2, 20, 39], [10.6, 39, 11.4, 39.8]]);
     const grove = [["cherry", 4.6, 30.4, 1], ["cherry", 6.4, 33.4, .9], ["maple", 4.2, 37.6, 1], ["maple", 7.2, 42.6, .95], ["apple", 11, 44.4, .9], ["apple", 14, 45.2, .85], ["poplar", 25.4, 46.2, 1], ["poplar", 24.2, 43.4, 1], ["cherry", 25.4, 39.2, .9], ["oak", 24.8, 35.6, 1], ["birch", 21.4, 30.4, .85], ["pine", 4, 26.6, .9],
       ["pine", 5.6, 8.4, 1], ["pine", 4.2, 12.2, .9], ["maple", 6.8, 15.6, .9], ["oak", 21.4, 8.6, 1], ["cherry", 23.6, 12.4, .85], ["apple", 21.8, 15.2, .8], ["birch", 37.2, 4.6, .8], ["maple", 47, 15.6, .8],
       ["oak", 53, 17.8, .9], ["cherry", 56.6, 16.6, .85], ["poplar", 60.4, 26, 1], ["maple", 54.6, 42.4, .9], ["cherry", 50.6, 44, .85], ["oak", 43.6, 44.4, .9], ["apple", 40, 44.2, .8], ["poplar", 46, 42.2, 1], ["pine", 26.4, 2.6, .8], ["pine", 9.2, 21, .9]];
@@ -314,7 +321,7 @@
     const tall = objs.filter(o => (o.id || "").startsWith("building:")).flatMap(o => o.ops);
     const view = K.opsBounds([...W.under, ...W.base, ...tall], 16), island = K.opsBounds([...W.base, ...tall], 4);
     return {P, parts: {island,under: W.under, base: W.base, water: W.water, shadows: W.shadowP, light: [...W.pools, ...W.halos], objs: out, boxes, topParts, hits, racks, rackPanels, beacon, labels, storeys, towers, footprints, streams, lanes: LANES, npcs, rackSpots,
-      fountain: P(ci, cj, zp + 20), jets, vents, cars, view: [view[0], view[1] - 20, view[2], view[3]], mine}};
+      fountain: P(ci, cj, zp + 20), jets, vents, cars, ducks, view: [view[0], view[1] - 20, view[2], view[3]], mine}};
   }
 
   /* ---------- a provider tower: lobby, a storey per project, a cornice; a blade sign per storey ---------- */
@@ -674,6 +681,26 @@
     W.box(a + .54, b - .6, zL + 2.2, a + 1.42, b + .6, zL + 9, "#6a6a7a", {deco: {right: [[b - .6, zL + 7.6, b + .6, zL + 9, "#8a8a9a"], [b - .1, zL + 2.2, b + .1, zL + 9, "#5a5a6a"]], front: [[a + .54, zL + 7.6, a + 1.42, zL + 9, "#8a8a9a"]]}});
     const ore = [[.66, -.48, "#7a6a60"], [.98, -.4, "#6a5a52"], [.7, -.1, GEMS[1]], [1.02, .02, "#7a6a60"], [.78, .28, "#8a7a6e"], [1.06, .3, GEMS[2]], [.86, -.3, "#5a4e48"], [.9, .1, GEMS[0]]];
     for (const [x, y, c] of ore) W.box(a + x, b + y, zL + 9, a + x + .28, b + y + .28, zL + 9 + (c[0] === "#" && GEMS.includes(c) ? 2.6 : 2), GEMS.includes(c) ? "!" + c : c);
+  }
+
+  /* each swimmer's round (5 Dec): spots [i, j, id] in order, the water tiles, rectangles to keep out of (i0, j0, i1, j1).
+     A duck is about .3 of a tile across: its round plus .35 stays on water and .3 clear of each rectangle, and two
+     rounds keep .45 between them. Largest first, in steps of .1; 0 when there is no room (it stays where it is). */
+  function swimRounds(spots, waterT, keepOut) {
+    const wet = new Set(waterT.map(([i, j]) => i + "," + j)), out = [];
+    const onWater = (a, b) => wet.has(Math.floor(a) + "," + Math.floor(b));
+    const clearOf = (a, b, r, [i0, j0, i1, j1]) => Math.hypot(Math.max(i0 - a, 0, a - i1), Math.max(j0 - b, 0, b - j1)) > r + .3;
+    for (const [a, b, id] of spots) {
+      let r = .6;
+      const fits = r => {
+        for (let k = 0; k < 32; k++) { const t = k / 32 * 2 * Math.PI; if (!onWater(a + (r + .35) * Math.cos(t), b + (r + .35) * Math.sin(t))) return false; }
+        if (!onWater(a, b)) return false;
+        return keepOut.every(q => clearOf(a, b, r, q)) && out.every(d => Math.hypot(d.i - a, d.j - b) >= r + d.r + .45);
+      };
+      while (r > 0 && !fits(r)) r = Math.round((r - .1) * 10) / 10;
+      out.push({id, i: a, j: b, r: Math.max(0, r)});
+    }
+    return out;
   }
 
   function bridge(W, a0, a1, j0) {

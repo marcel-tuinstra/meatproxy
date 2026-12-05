@@ -320,10 +320,13 @@ public final class CampusScene: WorldScene {
             let x = t + a.phase
             switch a.kind {
             case "duck":
-                // a slow paddle round a loop about a tile across, bobbing, turned the way it swims (5 Dec: a third of a
-                // tile in 18 s read as standing still)
-                let w = 0.3, east = sin(x * w) < 0
-                let p = CGPoint(x: a.base.x + CGFloat(cos(x * w)) * 13 * u, y: a.base.y + CGFloat(sin(x * w)) * 5 * u + CGFloat(sin(x * 2.1)) * 0.5 * u)
+                // a slow paddle round its own round on the water (the art sized it so it touches nothing), bobbing,
+                // turned the way it swims (5 Dec: a third of a tile in 18 s read as standing still)
+                let r = art?.ducks[a.node.name ?? ""] ?? 0, th = x * 0.3
+                let di = r * CGFloat(cos(th)), dj = r * CGFloat(sin(th))
+                // tiles to the screen: along i is down-right, along j down-left
+                let east = -(sin(th) + cos(th)) > 0
+                let p = CGPoint(x: a.base.x + (di - dj) * 16 * u, y: a.base.y - (di + dj) * 8 * u + CGFloat(sin(x * 2.1)) * 0.5 * u)
                 // a duck drawn facing SW looks left; one drawn facing SE looks right
                 face(a.node, flipped: (a.node.name ?? "").hasPrefix("duck:SE:") ? !east : east, at: p)
             case "bird":
@@ -1093,7 +1096,9 @@ public final class CampusScene: WorldScene {
                     // into someone within touching distance (only a knot that has not loosened in 12 s is let go)
                     // and keep apart on screen: a short wait while walking on would take them over someone, then on
                     // anyway (passing in front of someone is fine; walking glued to them is not)
-                    if blocked(w), w.waited < 4 || (touching(w) && w.waited < 12) { w.waited += dt }
+                    // a van in the way: wait at the kerb until it has gone by (never into its side)
+                    if traffic.blocks(w.pos, to: w.path[0]) { }
+                    else if blocked(w), w.waited < 4 || (touching(w) && w.waited < 12) { w.waited += dt }
                     else if crowded(w), w.crowdWait < 0.8 { w.crowdWait += dt }
                     else {
                         w.waited = 0
