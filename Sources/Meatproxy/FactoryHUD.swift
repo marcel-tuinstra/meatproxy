@@ -809,6 +809,11 @@ private struct AutonomyEditor: View {
                 }
                 .help(FactoryMandate.meaning(i))
             }
+            // Off is "never on its own", not "never": a release you start yourself still goes out
+            if m.mode(.ship) == .off || m.mode(.store) == .off {
+                Text("Off: the CEO never does it on its own and doesn't ask. A release you start with Release now still goes out, with its to-dos.")
+                    .font(.s12).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+            }
             if autonomy?.gates.isEmpty == false {
                 Text("Dots: your yeses in a row. At \(Autonomy.promoteAfter) the CEO may propose to stop asking; your setting decides.")
                     .font(.s12).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)

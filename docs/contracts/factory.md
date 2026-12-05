@@ -227,7 +227,7 @@ ships nothing.
 ```yaml
 level: hybrid            # assistant | hybrid | dark | custom
 role: orchestrator       # orchestrator (delegates all work) | hands-on (may do small things itself)
-items:                   # ask: a yes/no question first · notify: do it, say so in the briefing · off: never
+items:                   # ask: a yes/no question first · notify: do it, say so in the briefing · off: never on its own (a release the user starts, from: you, still goes)
   propose: ask           # come up with ideas of its own: product improvements, new workstreams
   bugs: notify           # pick up Sentry and CI bugs
   dependencies: notify   # dependency and security updates
