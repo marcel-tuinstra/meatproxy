@@ -1400,7 +1400,7 @@ public final class CampusScene: WorldScene {
         // the storey the wheel marked opens, wherever in the stack the pointer is
         if wheelMark != nil, case .storey(let id)? = hoverTarget { onEnterFloor?(id); return }
         // something to play with in front of the work: it answers (5 Dec)
-        if let toy = toy(at: p) { play(toy); return }
+        if let found = self.toy(at: p) { play(found); return }
         switch target(at: p) {
         case .walker(let id)?: onSelectSession?(id)
         case .storey(let id)?: onEnterFloor?(id)
@@ -1416,7 +1416,8 @@ public final class CampusScene: WorldScene {
     override func hover(at p: CGPoint?) {
         var t = p.flatMap(target(at:))
         // something to play with in front of the work: no outline, its own title
-        let toy = cam.hasActions() || wheelMark != nil ? nil : p.flatMap { toy(at: $0) }
+        var toy: Toy?
+        if !cam.hasActions(), wheelMark == nil, let p { toy = self.toy(at: p) }
         if cam.hasActions() || toy != nil { t = nil }
         wantApart(t, at: p)
         // the wheel's mark holds until the pointer moves on
