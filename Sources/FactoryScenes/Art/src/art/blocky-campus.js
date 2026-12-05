@@ -210,7 +210,7 @@
     const streetLamp = (a, b) => { if (on(a, b)) lampTops.push(obj(w => Pr.lamp(w, a, b, h(a, b), {post: "#3a3550", glass: "#fff0c0"}))); };
     for (let a = 9.7; a <= 55; a += 7) { if (a > 26 && a < 37) continue; streetLamp(a, a < 30 ? 18.7 : 20.6); streetLamp(a + 3.5, a > 30 ? 25.15 : 25.4); }
     for (let b = 9.7; b <= 43; b += 7) { if (b > 17 && b < 29) continue; streetLamp(b < 20 ? 29.6 : 27.8, b); streetLamp(b < 20 ? 34.15 : 34.4, b + 3.5); }
-    const perch = (k, o) => { const t = lampTops[k % lampTops.length]; if (t) obj(w => Pr.bird(w, ...t.top, o), {id: "bird:perch:" + k}); };
+    const perch = (k, o) => { const t = lampTops[k % lampTops.length]; if (t) obj(w => Pr.bird(w, ...t.top, o), {id: "bird:perch:" + k + (o.dir === "SE" ? ":SE" : "")}); };
     perch(2, {kind: "pigeon"}); perch(5, {kind: "robin", dir: "SE"}); perch(9, {kind: "sparrow"});
     obj(w => { Pr.shelter(w, 22, 26.2, 1.6, {band: "#FFD83D"}); }); for (const a of [21.6, 22.5]) spot("sit", a, 26, 1.6 + 3.6, "SW", a, 27.05); npc("marketing", 7, "sit", "SW", 21.6, 26, 1.6 + 3.6);
     obj(w => Pr.streetSign(w, 27.4, 18.8, 1, "Quest St", {font: GAME, bg: "#2f5a8a"})); obj(w => Pr.streetSign(w, 36.5, 27.6, zp, "Pixel Ave", {font: GAME, bg: "#2f5a8a", face: "SE"}));
@@ -268,7 +268,7 @@
       for (const [k2, a, b, sc] of [["cherry", 48.2, 4.6, .8], ["oak", 48.2, 12.6, .8], ["apple", 58.4, 15.4, .7]]) if (on(a, b)) obj(w => Pr.tree(w, k2, a, b, h(a, b), sc));
       for (const [a, b, c] of [[50.6, 11.8, ["#ff6a8a", "#fff8ec"]], [55.4, 13.6, ["#ffd04a", "#b07cf0"]]]) obj(w => Pr.bed(w, a - .8, b - .5, a + .8, b + .5, h(a, b), c, "#b9a88e", a));
       obj(w => Pr.bench(w, 49.4, 15.6, h(49, 15), {face: "SE", len: 1.6})); seats(49.4, 15.6, h(49, 15), "SE", 1.6); obj(w => Pr.lamp(w, 54.2, 15.8, h(54, 15), {post: "#3a3550", glass: "#fff0c0"}));
-      obj(w => Pr.squirrel(w, 48.2, 4.76, h(48, 4) + 8, {on: "trunkF"}), {id: "squirrel:trunk:park"}); obj(w => Pr.bird(w, 49.4, 15.6, h(49, 15) + 13.4, {kind: "robin", dir: "SE"}), {id: "bird:park"}); }
+      obj(w => Pr.squirrel(w, 48.2, 4.76, h(48, 4) + 8, {on: "trunkF"}), {id: "squirrel:trunk:park"}); obj(w => Pr.bird(w, 49.4, 15.6, h(49, 15) + 13.4, {kind: "robin", dir: "SE"}), {id: "bird:park:SE"}); }
 
     /* ---------- the pond park: ducks, an island with a bridge, groves, hedges, beds, a picnic ---------- */
     const waterT = []; m.each((i, j, t) => { if (t === "water") waterT.push([i, j]); });
@@ -323,7 +323,8 @@
     for (const [a, b, z, s, op, sd, layer] of [[24, -18, 60, 1.8, .42, 2, -1], [-18, 30, -140, 2.2, .44, 3, -1], [12, 62, -320, 2.2, .45, 4, 1], [70, 44, -340, 2.6, .42, 5, 1], [60, 50, -210, 1.6, .5, 7, 1]]) {
       const c = Pr.cloud(W, a, b, z, s, cloudCol, op, sd); far.push([c.ops, layer, c.op]);
     }
-    far.push([balloon(84, 46, 230, NIGHT, W), 1, 1, "balloon"]);
+    const BAL = [84, 46, 230];
+    far.push([balloon(...BAL, NIGHT, W), 1, 1, "balloon"]);
 
     /* ---------- depth: each object's key, so the app sorts them with its walkers ---------- */
     // the topological order of the objects; a key is at least the sum of its front corner (i1 + j1, as the walkers'), and
@@ -360,7 +361,7 @@
     const tall = objs.filter(o => (o.id || "").startsWith("building:")).flatMap(o => o.ops);
     const view = K.opsBounds([...W.under, ...W.base, ...tall], 16), island = K.opsBounds([...W.base, ...tall], 4);
     return {P, parts: {island,under: W.under, base: W.base, water: W.water, shadows: W.shadowP, light: [...W.pools, ...W.halos], objs: out, boxes, topParts, hits, racks, rackPanels, beacon, labels, storeys, towers, footprints, streams, lanes: LANES, npcs, rackSpots,
-      fountain: P(ci, cj, zp + 20), jets, vents, cars, ducks, walk, view: [view[0], view[1] - 20, view[2], view[3]], mine}};
+      fountain: P(ci, cj, zp + 20), burner: P(BAL[0], BAL[1], BAL[2] - 21), jets, vents, cars, ducks, walk, view: [view[0], view[1] - 20, view[2], view[3]], mine}};
   }
 
   /* ---------- a provider tower: lobby, a storey per project, a cornice; a blade sign per storey ---------- */

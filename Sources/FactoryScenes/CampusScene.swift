@@ -60,13 +60,20 @@ public final class CampusScene: WorldScene {
     /// the campus's own people (D84) on the move (5 Dec): where each is and what they do (CampusLocals), kept through a
     /// repaint, and their sprites
     private(set) var town: CampusLocals?
-    private var locals: [(node: SKSpriteNode, shadow: SKNode, figure: Figure)?] = []
+    var locals: [(node: SKSpriteNode, shadow: SKNode, figure: Figure)?] = []
     /// what moves by itself (D84): ducks, birds, squirrels, the balloon, the clouds and the islets round the island, from
     /// where (and at which depth) the art put them
-    private var ambient: [(node: SKNode, kind: String, base: CGPoint, z: CGFloat, phase: Double)] = []
+    var ambient: [(node: SKNode, kind: String, base: CGPoint, z: CGFloat, phase: Double)] = []
+    /// playing with the island (5 Dec, CampusScene+Play): when each thing was last clicked (by name, on the clock), the
+    /// sky birds' flocks and the middle of the sky they fly round, the balloon's burner flame
+    var pokes: [String: Double] = [:]
+    var flocks: [String: (n: Int, at: CGPoint)] = [:]
+    var skyMiddle = CGPoint.zero
+    var flame: SKNode?
+    var flameBase = CGPoint.zero
     /// the vans on the roads (5 Dec): where each is, and its sprite with where the art drew it
-    private var traffic = Traffic([])
-    private var carNodes: [String: (node: SKNode, base: CGPoint)] = [:]
+    var traffic = Traffic([])
+    var carNodes: [String: (node: SKNode, base: CGPoint)] = [:]
     /// what moves in a poof, run by the campus's own clock (its steps are at most 0.1 s, so the repaint's long frame
     /// cannot skip half of it)
     private struct Poof {
@@ -221,11 +228,15 @@ public final class CampusScene: WorldScene {
         for (k, l) in locals.enumerated() {
             guard let l, k < town.people.count else { continue }
             let p = town.pose(k, t: t, animated: animationsEnabled)
-            guard let f = l.figure.frame(p.pose, mood: p.mood, dir: p.dir) else { continue }
+            // clicked: someone standing waves back, happy (one walking or sitting just says hi)
+            var pose = p.pose, mood = p.mood
+            if let g = poked("local:\(k)"), g < 2.4 { mood = "happy"; if !p.seated, town.people[k].mode != .walk { pose = "wave" } }
+            guard let f = l.figure.frame(pose, mood: mood, dir: p.dir) ?? l.figure.frame(p.pose, mood: p.mood, dir: p.dir) else { continue }
             let foot = project(p.pos.x, p.pos.y, p.z)
             l.node.color = Self.moonShade; l.node.colorBlendFactor = artNight ? 0.55 : 0
             l.node.texture = f.texture
             l.node.size = CGSize(width: f.rect.width * px, height: f.rect.height * px)
+            l.node.childNode(withName: "bubble")?.position.x = l.node.size.width / 2
             l.node.position = scenePoint(CGPoint(x: foot.x + f.rect.minX, y: foot.y + f.rect.minY))
             l.node.zPosition = depthKey(p.pos.x, p.pos.y, boxes: art.boxes) * 10 + 0.5 + (p.pos.x + p.pos.y) * 0.001
             // a shadow under who stands or walks (a seat has its own)
@@ -257,6 +268,7 @@ public final class CampusScene: WorldScene {
             var rng = SeededRandom(name)
             ambient.append((n, kind, n.position, n.zPosition, Double(rng.range(0, 40))))
         }
+        collectFlocks()
     }
 
     /// The vans, found by their names. Through a repaint they drive on from where they were.
@@ -282,15 +294,15 @@ public final class CampusScene: WorldScene {
         guard let art else { return }
         for c in traffic.cars {
             guard let n = carNodes[c.id] else { continue }
-            let sh = c.shift
-            n.node.position = CGPoint(x: n.base.x + sh.x * px, y: n.base.y - sh.y * px)
+            let sh = c.shift, jolt = poked(c.id).map { CampusPlay.hop($0, height: 2 * px, length: 0.12) } ?? 0
+            n.node.position = CGPoint(x: n.base.x + sh.x * px, y: n.base.y - sh.y * px + jolt)
             n.node.alpha = c.alpha
             n.node.zPosition = Traffic.key(c, boxes: art.boxes) * 10
         }
     }
 
     /// A sprite (anchored top left) turned to face the other way, in place.
-    private func face(_ n: SKNode, flipped: Bool, at p: CGPoint) {
+    func face(_ n: SKNode, flipped: Bool, at p: CGPoint) {
         let w = (n as? SKSpriteNode)?.size.width ?? 0
         n.xScale = flipped ? -1 : 1
         n.position = CGPoint(x: p.x + (flipped ? w : 0), y: p.y)
@@ -305,37 +317,52 @@ public final class CampusScene: WorldScene {
             switch a.kind {
             case "duck":
                 // a slow paddle round its own round on the water (the art sized it so it touches nothing), bobbing,
-                // turned the way it swims (5 Dec: a third of a tile in 18 s read as standing still)
-                let r = art?.ducks[a.node.name ?? ""] ?? 0, th = x * 0.3
+                // turned the way it swims (5 Dec: a third of a tile in 18 s read as standing still); clicked, a hop
+                // and a ring that spreads
+                let r = art?.ducks[a.node.name ?? ""] ?? 0, th = x * 0.3, g = poked(a.node.name)
                 let di = r * CGFloat(cos(th)), dj = r * CGFloat(sin(th))
                 // tiles to the screen: along i is down-right, along j down-left
                 let east = -(sin(th) + cos(th)) > 0
-                let p = CGPoint(x: a.base.x + (di - dj) * 16 * u, y: a.base.y - (di + dj) * 8 * u + CGFloat(sin(x * 2.1)) * 0.5 * u)
+                let hop = g.map { CampusPlay.hop($0, height: 5 * u) } ?? 0
+                let p = CGPoint(x: a.base.x + (di - dj) * 16 * u, y: a.base.y - (di + dj) * 8 * u + CGFloat(sin(x * 2.1)) * 0.5 * u + hop)
                 // a duck drawn facing SW looks left; one drawn facing SE looks right
                 face(a.node, flipped: (a.node.name ?? "").hasPrefix("duck:SE:") ? !east : east, at: p)
+                if let ring = a.node.children.first {
+                    let s = g.map { $0 < 1 ? $0 : 0 } ?? 0
+                    ring.setScale(1 + 1.6 * CGFloat(s)); ring.alpha = s > 0 ? 1 - CGFloat(s) : 1
+                    ring.position.y = -((a.node as? SKSpriteNode)?.size.height ?? 0) + 2 * u - hop
+                }
             case "bird":
-                // a hop every few seconds; now and then off for a short flight round its perch, over everything, wings
-                // beating, and back
-                let f = x.truncatingRemainder(dividingBy: 14)
-                if f < 4 {
-                    let s = f / 4, r = CGFloat(sin(s * .pi))
-                    a.node.position = CGPoint(x: a.base.x + CGFloat(sin(s * 2 * .pi)) * 18 * u, y: a.base.y + r * 26 * u)
-                    a.node.yScale = 1 - 0.4 * CGFloat(abs(sin(x * 14))) * r
+                // perched, a hop now and then; every half minute or so (or when clicked) off for a loop out over the
+                // island, wings beating at take-off and landing and gliding between, and back to its perch. Facing
+                // the way it flies (the art draws it looking left, or right when its name ends in ":SE")
+                let name = a.node.name ?? "", drawnRight = name.hasSuffix(":SE")
+                let every = 24 + a.phase.truncatingRemainder(dividingBy: 14), lap = Int(x / every)
+                var k = x.truncatingRemainder(dividingBy: every)
+                var way: CGFloat = lap % 2 == 0 ? (drawnRight ? 1 : -1) : (drawnRight ? -1 : 1)
+                if let g = poked(name), g < CampusPlay.flightLength { k = g; way = drawnRight ? 1 : -1 }
+                if k < CampusPlay.flightLength {
+                    let f = CampusPlay.flight(k / CampusPlay.flightLength, way: way)
+                    face(a.node, flipped: f.right != drawnRight, at: CGPoint(x: a.base.x + f.p.x * u, y: a.base.y + f.p.y * u))
+                    a.node.yScale = CampusPlay.wings(x, beating: k < 1.6 || k > CampusPlay.flightLength - 1.6)
                     a.node.zPosition = 2900
                 } else {
-                    let k = x.truncatingRemainder(dividingBy: 4.5)
-                    let hop = k < 0.28 ? CGFloat(sin(k / 0.28 * .pi)) * 3 * u : 0
-                    a.node.position = CGPoint(x: a.base.x, y: a.base.y + hop); a.node.yScale = 1; a.node.zPosition = a.z
+                    let h = x.truncatingRemainder(dividingBy: 4.5)
+                    let hop = h < 0.28 ? CGFloat(sin(h / 0.28 * .pi)) * 3 * u : 0
+                    face(a.node, flipped: false, at: CGPoint(x: a.base.x, y: a.base.y + hop)); a.node.yScale = 1; a.node.zPosition = a.z
                 }
             case "pigeon":
-                // a few steps round a small loop, then a while pecking at the paving
+                // a few steps round a small loop, then a while pecking at the paving; clicked, a flutter up and down
                 let period = 7.0, k = x.truncatingRemainder(dividingBy: period), lap = (x / period).rounded(.down)
                 let walk = min(k, 2.6) / 2.6, ang = (lap + walk) * 1.4
                 let p = CGPoint(x: a.base.x + CGFloat(cos(ang) - 1) * 7 * u, y: a.base.y + CGFloat(sin(ang)) * 3.5 * u)
                 let peck = k > 2.6 && sin((k - 2.6) * 11) > 0.55 ? -1.4 * u : (k < 2.6 && Int(k / 0.18) % 2 == 0 ? 0.6 * u : 0)
-                face(a.node, flipped: sin(ang) > 0, at: CGPoint(x: p.x, y: p.y + peck))
+                let g = poked(a.node.name), up = g.map { CampusPlay.hop($0, height: 12 * u, length: 0.6) } ?? 0
+                face(a.node, flipped: sin(ang) > 0, at: CGPoint(x: p.x, y: p.y + (up > 0 ? up : peck)))
+                a.node.yScale = up > 0 ? CampusPlay.wings(x, beating: true) : 1
             case "squirrel:SW", "squirrel:SE":
-                // a dart the way it faces, hopping; a sit; a dart back, turned round; a sit (and a hop now and then)
+                // a dart the way it faces, hopping; a sit; a dart back, turned round; a sit (and a hop now and then);
+                // clicked, a jump and a quick turn about
                 let period = 9.0, k = x.truncatingRemainder(dividingBy: period), dx: CGFloat = a.kind == "squirrel:SE" ? 1 : -1
                 var out: CGFloat = 0, back = false
                 switch k {
@@ -345,11 +372,12 @@ public final class CampusScene: WorldScene {
                 default: out = 0
                 }
                 let moving = k < 0.9 || (k >= 4.5 && k < 5.4)
-                let hop = moving ? CGFloat(abs(sin(k * 3 * .pi / 0.9))) * 2.4 * u : (k.truncatingRemainder(dividingBy: 3) < 0.25 ? CGFloat(sin(k.truncatingRemainder(dividingBy: 3) / 0.25 * .pi)) * 2 * u : 0)
+                var hop = moving ? CGFloat(abs(sin(k * 3 * .pi / 0.9))) * 2.4 * u : (k.truncatingRemainder(dividingBy: 3) < 0.25 ? CGFloat(sin(k.truncatingRemainder(dividingBy: 3) / 0.25 * .pi)) * 2 * u : 0)
+                if let g = poked(a.node.name), g < 0.6 { hop = CampusPlay.hop(g, height: 6 * u, length: 0.4); if (0.1..<0.3).contains(g) { back.toggle() } }
                 // 0.7 of a tile: 11 art units across, 5.6 down the screen
                 face(a.node, flipped: back, at: CGPoint(x: a.base.x + dx * out * 11 * u, y: a.base.y - out * 5.6 * u + hop))
             case "climber":
-                // up its trunk in short spurts, a look round, and down again head first
+                // up its trunk in short spurts, a look round, and down again head first; clicked, a scurry
                 let period = 11.0, k = x.truncatingRemainder(dividingBy: period)
                 var up: CGFloat = 0
                 switch k {
@@ -358,18 +386,32 @@ public final class CampusScene: WorldScene {
                 case ..<5.8: up = 1 - CGFloat((k - 5) / 0.8)
                 default: up = 0
                 }
-                let wiggle = (k < 1.6 || (k >= 5 && k < 5.8)) ? CGFloat(sin(k * 30)) * 0.5 * u : 0
-                a.node.position = CGPoint(x: a.base.x + wiggle, y: a.base.y + up * 9 * u)
+                var wiggle = (k < 1.6 || (k >= 5 && k < 5.8)) ? CGFloat(sin(k * 30)) * 0.5 * u : 0
+                if let g = poked(a.node.name), g < 0.8 { wiggle = CGFloat(sin(g * 60)) * 1.2 * u }
+                a.node.position = CGPoint(x: a.base.x + wiggle, y: a.base.y + up * 9 * u + (poked(a.node.name).map { CampusPlay.hop($0, height: 3 * u) } ?? 0))
             case "islet":
-                // the little islands float: a slow bob, each in its own time
-                a.node.position = CGPoint(x: a.base.x + CGFloat(sin(x * 0.11)) * 4 * u, y: a.base.y + CGFloat(sin(x * 0.5)) * 6 * u)
+                // the little islands float: a slow bob, each in its own time; clicked, a dip that settles
+                let dip = poked(a.node.name).map { CampusPlay.bob($0, depth: 7 * u) } ?? 0
+                a.node.position = CGPoint(x: a.base.x + CGFloat(sin(x * 0.11)) * 4 * u, y: a.base.y + CGFloat(sin(x * 0.5)) * 6 * u + dip)
             case "flyer":
-                a.node.position = CGPoint(x: a.base.x + CGFloat(cos(x * 0.18)) * 26 * u, y: a.base.y + CGFloat(sin(x * 0.18)) * 9 * u + CGFloat(sin(x * 0.9)) * 2 * u)
-                a.node.yScale = 1 - 0.35 * CGFloat(abs(sin(x * 5)))
+                // a flock on its round over the whole island (5 Dec: they only hung about where the art drew them),
+                // keeping its shape, each bird a little loose in it, beating and gliding, facing the way it flies;
+                // clicked, a swoop down and up again
+                let f = flocks[a.node.name ?? ""] ?? (0, .zero), round = CampusPlay.flock(t, f.n), g = poked(a.node.name)
+                let swoop = g.map { $0 < 1.4 ? CGFloat(sin(.pi * $0 / 1.4)) * 30 * u : 0 } ?? 0
+                let loose = CGPoint(x: CGFloat(sin(x * 0.7)) * 5 * u, y: CGFloat(sin(x * 1.1)) * 3 * u)
+                face(a.node, flipped: round.right, at: CGPoint(x: skyMiddle.x + round.p.x * u + f.at.x + loose.x, y: skyMiddle.y + round.p.y * u + f.at.y + loose.y - swoop))
+                a.node.yScale = CampusPlay.wings(x, beating: g.map { $0 < 1.6 } ?? false)
             case "balloon":
                 // it drifts along the island's edge and back, rising and sinking as it goes (5 Dec: under a pixel a
-                // second read as hanging still)
-                a.node.position = CGPoint(x: a.base.x + CGFloat(sin(x * 0.05)) * 70 * u, y: a.base.y + CGFloat(sin(x * 0.13)) * 22 * u + CGFloat(sin(x * 0.9)) * 2 * u)
+                // second read as hanging still); fired, it rises on its burner's flame and sinks back later
+                let g = poked(a.node.name), lift = g.map { CampusPlay.balloonLift($0) } ?? 0
+                a.node.position = CGPoint(x: a.base.x + CGFloat(sin(x * 0.05)) * 70 * u, y: a.base.y + CGFloat(sin(x * 0.13)) * 22 * u + CGFloat(sin(x * 0.9)) * 2 * u + lift * u)
+                if let flame {
+                    flame.position = CGPoint(x: flameBase.x + a.node.position.x - a.base.x, y: flameBase.y + a.node.position.y - a.base.y)
+                    let s = g.map { CampusPlay.flame($0) } ?? 0
+                    flame.alpha = s; flame.yScale = 0.7 + 0.3 * s
+                }
             case "cloud":
                 a.node.position = CGPoint(x: a.base.x + CGFloat(sin(x * 0.035)) * 90 * u, y: a.base.y + CGFloat(sin(x * 0.09)) * 4 * u)
             default: break
@@ -1357,6 +1399,8 @@ public final class CampusScene: WorldScene {
     override func click(at p: CGPoint) {
         // the storey the wheel marked opens, wherever in the stack the pointer is
         if wheelMark != nil, case .storey(let id)? = hoverTarget { onEnterFloor?(id); return }
+        // something to play with in front of the work: it answers (5 Dec)
+        if let toy = toy(at: p) { play(toy); return }
         switch target(at: p) {
         case .walker(let id)?: onSelectSession?(id)
         case .storey(let id)?: onEnterFloor?(id)
@@ -1371,7 +1415,9 @@ public final class CampusScene: WorldScene {
     /// camera flies, nothing on what is already selected.
     override func hover(at p: CGPoint?) {
         var t = p.flatMap(target(at:))
-        if cam.hasActions() { t = nil }
+        // something to play with in front of the work: no outline, its own title
+        let toy = cam.hasActions() || wheelMark != nil ? nil : p.flatMap { toy(at: $0) }
+        if cam.hasActions() || toy != nil { t = nil }
         wantApart(t, at: p)
         // the wheel's mark holds until the pointer moves on
         if let m = wheelMark {
@@ -1381,11 +1427,15 @@ public final class CampusScene: WorldScene {
         }
         if case .building(let k)? = t, Self.group(k) == focus.map(Self.group) { t = nil }
         if case .storey(let id)? = t, highlight != nil, id == highlightID { t = nil }
-        hovering = p.flatMap(target(at:)) != nil && !cam.hasActions()
+        hovering = (toy != nil || p.flatMap(target(at:)) != nil) && !cam.hasActions()
         // the title follows the pointer even over what is already picked (the outline does not)
-        let titled = cam.hasActions() ? nil : (wheelMark != nil ? t : p.flatMap(target(at:)))
+        let titled = cam.hasActions() || toy != nil ? nil : (wheelMark != nil ? t : p.flatMap(target(at:)))
         // what an effect means comes first (D74): an alarm light, the lift, a drone, a lamp of the Status layer
-        if !cam.hasActions(), wheelMark == nil, let p, let v = view, let hs = hotspot(at: p) {
+        if let toy, let p, let v = view {
+            let q = convertPoint(toView: p)
+            onHoverTitle?(HoverTitle(title: toy.title, line: toy.line, at: CGPoint(x: q.x, y: v.bounds.height - q.y), left: false))
+        }
+        else if !cam.hasActions(), wheelMark == nil, let p, let v = view, let hs = hotspot(at: p) {
             let q = convertPoint(toView: p)
             onHoverTitle?(HoverTitle(title: hs.0, line: hs.1, at: CGPoint(x: q.x, y: v.bounds.height - q.y), left: false))
         }
@@ -1464,7 +1514,7 @@ public final class CampusScene: WorldScene {
     }
 
     /// The outline of a building as you see it (its box from the ground to the top of its sprite), in art units.
-    private func silhouette(_ key: String) -> CGMutablePath? {
+    func silhouette(_ key: String) -> CGMutablePath? {
         guard let fp = art?.footprints["building:" + key], let n = buildings[key] else { return nil }
         let top = -(n.position.y) / px - (stacks[key]?.roofOffset ?? 0)    // the sprite's top edge (the roof lifted), art units (y down)
         let i0 = fp.minX, j0 = fp.minY, i1 = fp.maxX, j1 = fp.maxY
