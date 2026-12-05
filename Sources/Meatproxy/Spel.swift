@@ -256,11 +256,11 @@ struct SpelFrame: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius)
         content
             .background {
-                ZStack(alignment: .top) {
-                    Color.panel
-                    LinearGradient(colors: [.panelTop, .panel], startPoint: .top, endPoint: .bottom).frame(height: 64)
-                }
-                .clipShape(shape)
+                // the sheen on top of the fill, not beside it: a 64 pt sheen in a ZStack made a 48 pt bar's fill 64 high,
+                // a black rim spilling 8 pt above and below the top bars
+                Color.panel
+                    .overlay(alignment: .top) { LinearGradient(colors: [.panelTop, .panel], startPoint: .top, endPoint: .bottom).frame(height: 64) }
+                    .clipShape(shape)
             }
             .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1).padding(.horizontal, radius).padding(.top, 2) }
             .overlay(shape.strokeBorder(Color.divider, lineWidth: 2))
