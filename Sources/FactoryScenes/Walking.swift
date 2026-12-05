@@ -210,7 +210,7 @@ public struct FloorWalkMap {
         }
     }
 
-    private mutating func mark(_ r: CGRect, _ v: UInt8) {
+    mutating func mark(_ r: CGRect, _ v: UInt8) {
         let x0 = max(0, Int(floor(r.minX / cell))), x1 = min(w - 1, Int(ceil(r.maxX / cell)) - 1)
         let y0 = max(0, Int(floor(r.minY / cell))), y1 = min(h - 1, Int(ceil(r.maxY / cell)) - 1)
         guard x0 <= x1, y0 <= y1 else { return }
@@ -240,17 +240,23 @@ public struct FloorWalkMap {
     }
 
     /// The way from a to b: axis-aligned legs only, ends included, corners only where it turns.
-    public func route(_ a: CGPoint, _ b: CGPoint) -> [CGPoint] {
-        guard let s = nearestFree(a), let e = nearestFree(b) else { return Self.ell(a, b) }
+    public func route(_ a: CGPoint, _ b: CGPoint) -> [CGPoint] { find(a, b) ?? Self.ell(a, b) }
+
+    /// The way from a to b, or nil when there is none. A* on the grid (the cells still to go, along i and j, never
+    /// overestimate what is left), so a long way over the whole campus stays quick.
+    public func find(_ a: CGPoint, _ b: CGPoint) -> [CGPoint]? {
+        guard let s = nearestFree(a), let e = nearestFree(b) else { return nil }
         let dirs = [(1, 0), (-1, 0), (0, 1), (0, -1)]
         let n = w * h, turn: Int32 = 4, near: Int32 = 2
         var dist = [Int32](repeating: .max, count: n * 4), prev = [Int32](repeating: -1, count: n * 4)
         var heap = MinHeap()
-        for d in 0..<4 { let k = (s.1 * w + s.0) * 4 + d; dist[k] = 0; heap.push(0, Int32(k)) }
+        func left(_ x: Int, _ y: Int) -> Int32 { Int32(abs(x - e.0) + abs(y - e.1)) }
+        for d in 0..<4 { let k = (s.1 * w + s.0) * 4 + d; dist[k] = 0; heap.push(left(s.0, s.1), Int32(k)) }
         var goal: Int32 = -1
-        while let (c, k) = heap.pop() {
-            guard c == dist[Int(k)] else { continue }
+        while let (f, k) = heap.pop() {
             let cellIndex = Int(k) / 4, d = Int(k) % 4, x = cellIndex % w, y = cellIndex / w
+            let c = dist[Int(k)]
+            guard f == c + left(x, y) else { continue }
             if x == e.0 && y == e.1 { goal = k; break }
             for (nd, v) in dirs.enumerated() {
                 let nx = x + v.0, ny = y + v.1
@@ -259,10 +265,10 @@ public struct FloorWalkMap {
                 guard g < 2 else { continue }
                 let cost = c + 1 + (nd == d ? 0 : turn) + (g == 1 ? near : 0)
                 let nk = (ny * w + nx) * 4 + nd
-                if cost < dist[nk] { dist[nk] = cost; prev[nk] = k; heap.push(cost, Int32(nk)) }
+                if cost < dist[nk] { dist[nk] = cost; prev[nk] = k; heap.push(cost + left(nx, ny), Int32(nk)) }
             }
         }
-        guard goal >= 0 else { return Self.ell(a, b) }
+        guard goal >= 0 else { return nil }
         var cells: [CGPoint] = []
         var k = goal
         while k >= 0 { let ci = Int(k) / 4; cells.append(center(ci % w, ci / w)); k = prev[Int(k)] }

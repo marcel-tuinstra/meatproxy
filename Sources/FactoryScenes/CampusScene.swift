@@ -57,8 +57,10 @@ public final class CampusScene: WorldScene {
     private var chimneys: [SKEmitterNode] = []
     /// the poofs of floors that just left (D82): its children carry their own z, over the towers
     private let poofLayer = SKNode()
-    /// the campus's own people (D84), each with its loop of poses and a phase of its own
-    private var locals: [(node: SKSpriteNode, shadow: SKNode?, npc: CampusArt.Npc, figure: Figure, loop: [IdleMotion.Step], phase: Double)] = []
+    /// the campus's own people (D84) on the move (5 Dec): where each is and what they do (CampusLocals), kept through a
+    /// repaint, and their sprites
+    private(set) var town: CampusLocals?
+    private var locals: [(node: SKSpriteNode, shadow: SKNode, figure: Figure)?] = []
     /// what moves by itself (D84): ducks, birds, squirrels, the balloon, the clouds and the islets round the island, from
     /// where (and at which depth) the art put them
     private var ambient: [(node: SKNode, kind: String, base: CGPoint, z: CGFloat, phase: Double)] = []
@@ -198,56 +200,38 @@ public final class CampusScene: WorldScene {
 
     // MARK: life that is always there (D84)
 
-    /// The campus's own people: real figures with a loop of poses, where the art seats or stands them.
+    /// The campus's own people (5 Dec): real figures who go from one thing to do to the next and talk with each other
+    /// (CampusLocals). They keep where they are and what they do through a repaint while the walk map stays the same.
     private func placeLocals(_ art: CampusArt, _ figs: [Figure?]) {
-        locals = []
-        for (k, n) in art.npcs.enumerated() {
-            guard k < figs.count, let f = figs[k] else { continue }
+        if town == nil || town?.spots != art.walk.spots || town?.people.count != art.npcs.count {
+            town = CampusLocals(walk: art.walk, starts: art.npcs.map { CGPoint(x: $0.i, y: $0.j) })
+        }
+        locals = (town?.people ?? []).indices.map { k in
+            guard k < figs.count, let f = figs[k] else { return nil }
             let node = SKSpriteNode(); node.anchorPoint = CGPoint(x: 0, y: 1); node.name = "local:\(k)"
-            content.addChild(node)
-            var rng = SeededRandom("local:\(n.seed):\(n.pose)")
-            locals.append((node, nil, n, f, Self.loop(n), Double(rng.range(0, 12))))
+            let shadow = Blocky.shadow(18, 9, alpha: 0.25); shadow.setScale(px / 2 * 1.1)
+            content.addChild(shadow); content.addChild(node)
+            return (node, shadow, f)
         }
         placeLocals(at: clock)
     }
 
-    /// What each of them does, on repeat: a sitter rests and dozes off, a waver waves now and then, a coffee is sipped.
-    static func loop(_ n: CampusArt.Npc) -> [IdleMotion.Step] {
-        switch n.pose {
-        case "sit": return [("sit", "calm", 5), ("sit", "tired", 2.5), ("snooze", "tired", 4.5), ("sit", "calm", 3)]
-        case "mug": return [("mug", "tired", 2.6), ("idle", "calm", 1.8), ("mug", "tired", 1.6), ("idle", "happy", 2.2)]
-        case "wave": return [("wave", "happy", 0.6), ("idle", "happy", 0.5), ("wave", "happy", 0.6), ("idle", "calm", 3.2)]
-        case "read": return [("read", "calm", 3.4), ("idle", "calm", 1.0), ("read", "calm", 2.6), ("mug", "tired", 1.4)]
-        case "point": return [("point", "calm", 1.4), ("idle", "calm", 1.4), ("wave", "happy", 0.6), ("idle", "calm", 2.0)]
-        // waiting at the food truck: looking at the board, ordering, pointing at what they want, a happy wait
-        case "idle": return [("idle", "calm", 2.6), ("ask", "wait", 1.6), ("point", "calm", 1.0), ("idle", "happy", 2.4), ("mug", "tired", 1.8)]
-        default: return [(n.pose, n.mood, 3), ("idle", "calm", 2)]
-        }
-    }
-
     private func placeLocals(at t: Double) {
-        guard let art else { return }
-        let dir = ["SW": "down", "SE": "right", "NE": "up", "NW": "left"]
-        for l in locals {
-            let (pose, mood) = animationsEnabled ? IdleMotion.frame(l.loop, t: t + l.phase) : (l.npc.pose, l.npc.mood)
-            let own = dir[l.npc.view] ?? "down"
-            // someone standing looks round now and then: a few seconds turned to the side, then back (5 Dec)
-            let look = animationsEnabled && Self.looksAside(pose: l.npc.pose, t: t + l.phase) ? Self.aside[own] ?? own : own
-            guard let f = l.figure.frame(pose, mood: mood, dir: look) ?? l.figure.frame(pose, mood: mood, dir: own) else { continue }
-            let foot = project(l.npc.i, l.npc.j, l.npc.z)
+        guard let art, let town else { return }
+        for (k, l) in locals.enumerated() {
+            guard let l, k < town.people.count else { continue }
+            let p = town.pose(k, t: t, animated: animationsEnabled)
+            guard let f = l.figure.frame(p.pose, mood: p.mood, dir: p.dir) else { continue }
+            let foot = project(p.pos.x, p.pos.y, p.z)
             l.node.color = Self.moonShade; l.node.colorBlendFactor = artNight ? 0.55 : 0
             l.node.texture = f.texture
             l.node.size = CGSize(width: f.rect.width * px, height: f.rect.height * px)
             l.node.position = scenePoint(CGPoint(x: foot.x + f.rect.minX, y: foot.y + f.rect.minY))
-            l.node.zPosition = depthKey(l.npc.i, l.npc.j, boxes: art.boxes) * 10 + 0.5 + (l.npc.i + l.npc.j) * 0.001
+            l.node.zPosition = depthKey(p.pos.x, p.pos.y, boxes: art.boxes) * 10 + 0.5 + (p.pos.x + p.pos.y) * 0.001
+            // a shadow under who stands or walks (a seat has its own)
+            l.shadow.isHidden = p.seated
+            l.shadow.position = scenePoint(foot); l.shadow.zPosition = l.node.zPosition - 0.2
         }
-    }
-
-    /// where someone standing looks when they look aside
-    static let aside = ["down": "right", "right": "down", "left": "down", "up": "left"]
-    /// Someone who stands (not who sits) looks aside for 3.5 s of every 12.
-    static func looksAside(pose: String, t: Double) -> Bool {
-        pose != "sit" && t.truncatingRemainder(dividingBy: 12) >= 8.5
     }
 
     /// The art's animals, the balloon, the clouds and the islets, found by their names, each from where it was drawn.
@@ -290,7 +274,7 @@ public final class CampusScene: WorldScene {
 
     private func driveCars(_ dt: Double) {
         guard !carNodes.isEmpty else { return }
-        traffic.step(dt, people: walkers.values.map(\.pos))
+        traffic.step(dt, people: walkers.values.map(\.pos) + (town?.onFoot ?? []))
         placeCars()
     }
 
@@ -874,6 +858,8 @@ public final class CampusScene: WorldScene {
         var rng: SeededRandom
         var arm: Int, path: [CGPoint], pos: CGPoint, dir = "down"
         var walked: CGFloat = 0, idle: Double = 0, waited: Double = 0, crowdWait: Double = 0
+        /// how long one of the campus's own people has held them up (then only the room on the ground counts)
+        var localWait: Double = 0
         let speed: CGFloat
         init(key: String, session: String, figure: Figure, slot: Int) {
             self.key = key; self.session = session; self.figure = figure
@@ -947,6 +933,9 @@ public final class CampusScene: WorldScene {
     /// How far apart two walkers keep (tiles): anyone, someone followed on the same lane; how far off one gives way to
     /// another heading for the same corner; how close a new one may start to another.
     static let walkGap: CGFloat = 0.6, followGap: CGFloat = 1.0, yieldGap: CGFloat = 0.95, spawnGap: CGFloat = 1.0
+    /// how long a walker waits for one of the campus's own people before it passes behind them on screen (never closer
+    /// than the gap on the ground)
+    static let localPatience = 2.5
 
     /// Whether w must wait. Everyone keeps `walkGap` from everyone, not only from who is ahead on the lane. A step that
     /// does not close the gap is always free (so whoever is in front can always walk away); one that would close it
@@ -1083,6 +1072,7 @@ public final class CampusScene: WorldScene {
         if !poofs.isEmpty { advancePoofs(dt) }
         if animationsEnabled {
             clock += dt
+            town?.step(dt, walkers: walkers.values.map(\.pos), traffic: traffic)
             moveAmbient(clock); placeLocals(at: clock); placeDevOps(at: clock, dt: dt); moveMine(clock); driveCars(dt)
             // in a fixed order: who moves first decides who waits, so the walk is the same on every machine and run
             for w in walkers.values.sorted(by: { $0.key < $1.key }) {
@@ -1098,10 +1088,12 @@ public final class CampusScene: WorldScene {
                     // anyway (passing in front of someone is fine; walking glued to them is not)
                     // a van in the way: wait at the kerb until it has gone by (never into its side)
                     if traffic.blocks(w.pos, to: w.path[0]) { }
+                    // one of the campus's own people in the way: wait (they never stop on a lane, so it is short)
+                    else if town?.inWay(w.pos, to: w.path[0], groundOnly: w.localWait > Self.localPatience) == true { w.localWait += dt }
                     else if blocked(w), w.waited < 4 || (touching(w) && w.waited < 12) { w.waited += dt }
                     else if crowded(w), w.crowdWait < 0.8 { w.crowdWait += dt }
                     else {
-                        w.waited = 0
+                        w.waited = 0; w.localWait = 0
                         if w.crowdWait < 0.8 || !crowded(w) { w.crowdWait = 0 }
                         walk(w, CGFloat(dt) * w.speed)
                     }

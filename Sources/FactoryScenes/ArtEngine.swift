@@ -313,6 +313,8 @@ public struct CampusArt {
     /// people who live on the campus (D84): who they are, how they stand and where (tile i, j and height z)
     public struct Npc { public var role: String, seed: String, pose: String, view: String, i: CGFloat, j: CGFloat, z: CGFloat, mood: String }
     public var npcs: [Npc] = []
+    /// where they walk, and the things there are to do (CampusLocals)
+    public var walk = CampusWalk()
     /// where someone stands to work on rack k of the Server room (D87): tile i, j and height z
     public var rackSpots: [RackSpot] = []
     /// Inside the Server room, between rack k's front and the glass (D87): where someone squats to work on it, and the
@@ -386,7 +388,7 @@ public struct CampusArt {
         cars = ((d["cars"] as? [[String: Any]]) ?? []).compactMap { c in
             guard let id = c["id"] as? String else { return nil }
             return Traffic.Car(id: id, alongI: (c["axis"] as? String ?? "i") == "i", at: num(c["at"]), lane: num(c["lane"]), len: num(c["len"]),
-                               from: num(c["from"]), to: num(c["to"]))
+                               from: num(c["from"]), to: num(c["to"]), bays: ((c["bays"] as? [Any]) ?? []).map { num($0) })
         }
         if let m = d["mine"] as? [String: Any] {
             func spot(_ a: Any?) -> MineSpot? {
@@ -406,6 +408,7 @@ public struct CampusArt {
             Tower(building: t["building"] as? String ?? "", antenna: point(t["antenna"]), chimney: t["chimney"].flatMap { $0 is NSNull ? nil : point($0) },
                   empty: t["empty"] as? Bool ?? false)
         }
+        walk = CampusWalk(d["walk"] as? [String: Any] ?? [:])
         npcs = ((d["npcs"] as? [[String: Any]]) ?? []).map { n in
             Npc(role: n["role"] as? String ?? "dev", seed: n["seed"] as? String ?? "0", pose: n["pose"] as? String ?? "idle",
                 view: n["view"] as? String ?? "SW", i: num(n["i"]), j: num(n["j"]), z: num(n["z"]), mood: n["mood"] as? String ?? "calm")

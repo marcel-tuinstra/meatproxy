@@ -40,10 +40,12 @@ import FactoryCore
     /// The campus's own people (D84): each of their loops moves (a sitter included), with frames the rig has.
     @Test func theCampusPeopleAllMove() {
         let have = Set(Figure.specs.map { $0.pose })
-        for pose in ["sit", "mug", "wave", "read", "point", "idle"] {
-            let loop = CampusScene.loop(CampusArt.Npc(role: "dev", seed: "1", pose: pose, view: "SW", i: 0, j: 0, z: 0, mood: "calm"))
-            #expect(loop.allSatisfy { have.contains($0.pose) && $0.seconds > 0 }, "\(pose)")
-            #expect(Set(loop.map { "\($0.pose)-\($0.mood)" }).count > 1, "\(pose) stands still")
+        // every thing there is to do at a spot, and a talk from both sides
+        let loops = ["sit", "mug", "wave", "read", "point", "idle", "look", "ducks", "ask"].map { ($0, CampusLocals.loop($0)) }
+            + [("visitor", CampusLocals.visitor), ("host", CampusLocals.host)]
+        for (act, loop) in loops {
+            #expect(loop.allSatisfy { have.contains($0.pose) && $0.seconds > 0 }, "\(act)")
+            #expect(Set(loop.map { "\($0.pose)-\($0.mood)" }).count > 1, "\(act) stands still")
         }
     }
 }
