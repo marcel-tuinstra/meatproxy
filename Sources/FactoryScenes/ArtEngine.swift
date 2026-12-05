@@ -355,6 +355,8 @@ public struct CampusArt {
     public var ducks: [String: CGFloat] = [:]
     public struct Rack { public var c: Int, r: Int, pts: [CGPoint] }
     public var storeys: [Storey], fountain: CGPoint
+    /// the balloon's burner, where its flame shows when you fire it (art units)
+    public var burner: CGPoint?
     /// what you can click, in tiles: "building:claude", "building:chatgpt", "building:engine", "fountain"
     public var footprints: [String: CGRect]
     /// the Server room's rack LEDs (art units, on its front face) and the roof beacon's lens
@@ -404,6 +406,7 @@ public struct CampusArt {
                    mount: s["mount"].flatMap { $0 is NSNull ? nil : point($0) })
         }
         fountain = point(d["fountain"])
+        burner = d["burner"] == nil || d["burner"] is NSNull ? nil : point(d["burner"])
         towers = ((d["towers"] as? [[String: Any]]) ?? []).map { t in
             Tower(building: t["building"] as? String ?? "", antenna: point(t["antenna"]), chimney: t["chimney"].flatMap { $0 is NSNull ? nil : point($0) },
                   empty: t["empty"] as? Bool ?? false)

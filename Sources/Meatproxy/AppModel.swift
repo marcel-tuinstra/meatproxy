@@ -179,6 +179,7 @@ final class AppModel: ObservableObject {
         self.firstRun = fixture && firstRun
         if !fixture { AppSupport.migrateLegacyFolder() }
         memeMode = !fixture && UserDefaults.standard.bool(forKey: "memeMode")
+        IslandSounds.shared.on = UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true
         collector = fixture ? nil : Collector()
         store = fixture ? nil : ServerSettingsStore()
         probeRunner = fixture ? Self.demoRunner : ServerProbe.run
@@ -524,6 +525,10 @@ final class AppModel: ObservableObject {
     /// N, 1, 2 and ? on their own (on by default, as before); off, only Esc and the ⌘ keys remain, for voice control
     @Published var singleKeys: Bool = AppModel.demo || (UserDefaults.standard.object(forKey: "singleKeys") as? Bool ?? true) {
         didSet { if !fixture { UserDefaults.standard.set(singleKeys, forKey: "singleKeys") } }
+    }
+    /// Sounds on the island (5 Dec): what you click there answers, a honk, a quack (on by default)
+    @Published var sounds: Bool = UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true {
+        didSet { IslandSounds.shared.on = sounds; if !fixture { UserDefaults.standard.set(sounds, forKey: "sounds") } }
     }
     /// Open at login, as System Settings has it (a demo only pretends)
     @Published private(set) var loginItem: LoginItem.State = AppModel.demo ? .off : LoginItem.state
