@@ -304,7 +304,7 @@
     svg.remove();
     const t2 = performance.now();
     return {R, view: parts.view, island: parts.island, night: !!input.night, under, ground, objects, buildings, light, signParts: signs, boxes: parts.boxes, storeys: parts.storeys, fountain: parts.fountain, footprints: parts.footprints,
-      racks: parts.racks, rackPanels: parts.rackPanels, beacon: parts.beacon, towers: parts.towers, npcs: parts.npcs || [], rackSpots: parts.rackSpots || [], labels: parts.labels, hits: parts.hits, streams: parts.streams, mine: parts.mine || null, jets: parts.jets || [], vents: parts.vents || [],
+      racks: parts.racks, rackPanels: parts.rackPanels, beacon: parts.beacon, towers: parts.towers, npcs: parts.npcs || [], rackSpots: parts.rackSpots || [], labels: parts.labels, hits: parts.hits, streams: parts.streams, mine: parts.mine || null, jets: parts.jets || [], vents: parts.vents || [], cars: parts.cars || [],
       timing: [Math.round(t1 - t0), Math.round(t2 - t1)]};
   }
 

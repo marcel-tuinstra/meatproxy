@@ -203,9 +203,18 @@
     obj(w => Pr.streetSign(w, 27.4, 18.8, 1, "Quest St", {font: GAME, bg: "#2f5a8a"})); obj(w => Pr.streetSign(w, 36.5, 27.6, zp, "Pixel Ave", {font: GAME, bg: "#2f5a8a", face: "SE"}));
     for (const [a, b] of [[26.6, 20.86], [37.4, 25.14], [29.4, 16.6], [34.6, 27.4]]) obj(w => Pr.bollard(w, a, b, 1.6, "#3a3550"));
     obj(w => Pr.hydrant(w, 23.4, 20.88, 1.6)); obj(w => Pr.postBox(w, 46.4, 20.4, 1.6)); obj(w => Pr.bin(w, 20, 19.12, 1.6, "#3a6a4a")); obj(w => Pr.bin(w, 34.4, 38, 1.6, "#3a6a4a"));
-    obj(w => Pr.van(w, 16, 22.5, -1.4, {logo: "POST", col: "#f2efe6", stripe: "#e0473a", font: GAME, face: "SE"}));
-    obj(w => Pr.van(w, 31, 36, -1.4, {col: "#ffd04a", stripe: "#2a2433", len: 2.6, h: 22, face: "SW"}));
-    obj(w => Pr.van(w, 50, 22.5, -1.4, {col: "#5ab0e0", stripe: "#fff8ec", len: 2.6, h: 22, face: "SE"}));
+    // the vans drive (the app): each along its road, the way it faces, from one turning circle to the other. Along i in
+    // the lane past the food truck's hatch (j 24.2), along j in the lane at i 31. Where each is drawn (at), its lane, the
+    // stretch it drives (from, to, in tiles along its axis), its length
+    const cars = [];
+    const car = (k, axis, at, lane, len, o) => {
+      const [a, b] = axis === "i" ? [at, lane] : [lane, at];
+      obj(w => Pr.van(w, a, b, -1.4, {...o, len, face: axis === "i" ? "SE" : "SW", drives: true}), {id: "car:" + k});
+      cars.push({id: "car:" + k, axis, at, lane, len, from: axis === "i" ? 7 : 7, to: axis === "i" ? 54.5 : 42.5});
+    };
+    car(0, "i", 16, 24.2, 3.2, {logo: "POST", col: "#f2efe6", stripe: "#e0473a", font: GAME});
+    car(1, "j", 36, 31, 2.6, {col: "#ffd04a", stripe: "#2a2433", h: 22});
+    car(2, "i", 48, 24.2, 2.6, {col: "#5ab0e0", stripe: "#fff8ec", h: 22});
 
     /* ---------- the mine and the assay office (the self-improving loop): in the small park east of the
        ChatGPT building. A headframe over a shaft at the park's edge, the portal in the cliff below it with a ledge, rails
@@ -247,11 +256,11 @@
     const waterT = []; m.each((i, j, t) => { if (t === "water") waterT.push([i, j]); });
     Pr.water(W, waterT, -2.4, "#3a82c8");
     obj(w => { w.box(14, 35, -5, 16.4, 37, 1, "#5cb04e", {deco: {top: [[14.2, 35.2, 16.2, 36.8, "#55a648"]]}}); Pr.tree(w, "cherry", 15.2, 36, 1, .6); });
-    obj(w => Pr.duck(w, 14.4, 37.3, -2.4, {white: true}), {id: "duck:island"});
+    obj(w => Pr.duck(w, 14.4, 37.3, -2.4, {white: true, swims: true}), {id: "duck:SW:island"});
     obj(w => bridge(w, 16.2, 21.8, 35.6));
     for (const [a, b, n] of [[9.4, 34, 6], [19.6, 38.6, 5], [11, 39.4, 5]]) obj(w => Pr.reeds(w, a, b, -2.4, n));
     for (const [a, b, fl] of [[11.4, 34.4, 1], [18.6, 36.8, 0], [12.6, 38.4, 1], [17.4, 33.4, 0]]) obj(w => Pr.lily(w, a, b, -2.3, fl));
-    for (const [k, [a, b, o]] of [[12, 36, {}], [13, 37.6, {white: true, dir: "SE"}], [18.4, 38, {dir: "SE"}], [17.2, 34.4, {}], [11.4, 37.2, {white: true}]].entries()) obj(w => Pr.duck(w, a, b, -2.4, o), {id: "duck:" + k});
+    for (const [k, [a, b, o]] of [[12, 36, {}], [13, 37.6, {white: true, dir: "SE"}], [18.4, 38, {dir: "SE"}], [17.2, 34.4, {}], [11.4, 37.2, {white: true}]].entries()) obj(w => Pr.duck(w, a, b, -2.4, {...o, swims: true}), {id: "duck:" + (o.dir || "SW") + ":" + k});
     const grove = [["cherry", 4.6, 30.4, 1], ["cherry", 6.4, 33.4, .9], ["maple", 4.2, 37.6, 1], ["maple", 7.2, 42.6, .95], ["apple", 11, 44.4, .9], ["apple", 14, 45.2, .85], ["poplar", 25.4, 46.2, 1], ["poplar", 24.2, 43.4, 1], ["cherry", 25.4, 39.2, .9], ["oak", 24.8, 35.6, 1], ["birch", 21.4, 30.4, .85], ["pine", 4, 26.6, .9],
       ["pine", 5.6, 8.4, 1], ["pine", 4.2, 12.2, .9], ["maple", 6.8, 15.6, .9], ["oak", 21.4, 8.6, 1], ["cherry", 23.6, 12.4, .85], ["apple", 21.8, 15.2, .8], ["birch", 37.2, 4.6, .8], ["maple", 47, 15.6, .8],
       ["oak", 53, 17.8, .9], ["cherry", 56.6, 16.6, .85], ["poplar", 60.4, 26, 1], ["maple", 54.6, 42.4, .9], ["cherry", 50.6, 44, .85], ["oak", 43.6, 44.4, .9], ["apple", 40, 44.2, .8], ["poplar", 46, 42.2, 1], ["pine", 26.4, 2.6, .8], ["pine", 9.2, 21, .9]];
@@ -296,7 +305,8 @@
       for (const q of behind[objs.indexOf(it)] || []) { const kq = keyOf.get(objs[q]); if (kq != null && kq + .01 > k) k = kq + .01; }
       keyOf.set(it, k);
     }
-    const boxes = objs.map(it => ({i0: it.b[0] / T, j0: it.b[1] / T, i1: it.b[3] / T, j1: it.b[4] / T, key: keyOf.get(it), id: it.id || null, h: it.b[5]}));
+    // a car that drives is no box: it is never where it was drawn
+    const boxes = objs.filter(it => !(it.id || "").startsWith("car:")).map(it => ({i0: it.b[0] / T, j0: it.b[1] / T, i1: it.b[3] / T, j1: it.b[4] / T, key: keyOf.get(it), id: it.id || null, h: it.b[5]}));
     const out = objs.map(it => ({ops: it.ops, key: keyOf.get(it) + (it.layer === 2 ? 100 : 0), id: it.id || null, alpha: it.alpha}));
     far.forEach(([ops, layer, alpha, id], k) => out.push({ops, key: layer < 0 ? -60 - k * .01 : -48.5 + k * .01, id: id || (alpha < 1 ? "cloud:" + alpha : "far"), alpha}));
 
@@ -304,7 +314,7 @@
     const tall = objs.filter(o => (o.id || "").startsWith("building:")).flatMap(o => o.ops);
     const view = K.opsBounds([...W.under, ...W.base, ...tall], 16), island = K.opsBounds([...W.base, ...tall], 4);
     return {P, parts: {island,under: W.under, base: W.base, water: W.water, shadows: W.shadowP, light: [...W.pools, ...W.halos], objs: out, boxes, topParts, hits, racks, rackPanels, beacon, labels, storeys, towers, footprints, streams, lanes: LANES, npcs, rackSpots,
-      fountain: P(ci, cj, zp + 20), jets, vents, view: [view[0], view[1] - 20, view[2], view[3]], mine}};
+      fountain: P(ci, cj, zp + 20), jets, vents, cars, view: [view[0], view[1] - 20, view[2], view[3]], mine}};
   }
 
   /* ---------- a provider tower: lobby, a storey per project, a cornice; a blade sign per storey ---------- */

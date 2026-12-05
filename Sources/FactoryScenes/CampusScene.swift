@@ -62,6 +62,9 @@ public final class CampusScene: WorldScene {
     /// what moves by itself (D84): ducks, birds, squirrels, the balloon, the clouds and the islets round the island, from
     /// where (and at which depth) the art put them
     private var ambient: [(node: SKNode, kind: String, base: CGPoint, z: CGFloat, phase: Double)] = []
+    /// the vans on the roads (5 Dec): where each is, and its sprite with where the art drew it
+    private var traffic = Traffic([])
+    private var carNodes: [String: (node: SKNode, base: CGPoint)] = [:]
     /// what moves in a poof, run by the campus's own clock (its steps are at most 0.1 s, so the repaint's long frame
     /// cannot skip half of it)
     private struct Poof {
@@ -181,6 +184,7 @@ public final class CampusScene: WorldScene {
         placeWalkers(figures, fresh: first)
         placeLocals(art, npcFigures)
         collectAmbient()
+        collectCars(art)
         addFountainWater()
         placeDevOpsNodes()
         placeMine()
@@ -226,7 +230,10 @@ public final class CampusScene: WorldScene {
         let dir = ["SW": "down", "SE": "right", "NE": "up", "NW": "left"]
         for l in locals {
             let (pose, mood) = animationsEnabled ? IdleMotion.frame(l.loop, t: t + l.phase) : (l.npc.pose, l.npc.mood)
-            guard let f = l.figure.frame(pose, mood: mood, dir: dir[l.npc.view] ?? "down") else { continue }
+            let own = dir[l.npc.view] ?? "down"
+            // someone standing looks round now and then: a few seconds turned to the side, then back (5 Dec)
+            let look = animationsEnabled && Self.looksAside(pose: l.npc.pose, t: t + l.phase) ? Self.aside[own] ?? own : own
+            guard let f = l.figure.frame(pose, mood: mood, dir: look) ?? l.figure.frame(pose, mood: mood, dir: own) else { continue }
             let foot = project(l.npc.i, l.npc.j, l.npc.z)
             l.node.color = Self.moonShade; l.node.colorBlendFactor = artNight ? 0.55 : 0
             l.node.texture = f.texture
@@ -234,6 +241,13 @@ public final class CampusScene: WorldScene {
             l.node.position = scenePoint(CGPoint(x: foot.x + f.rect.minX, y: foot.y + f.rect.minY))
             l.node.zPosition = depthKey(l.npc.i, l.npc.j, boxes: art.boxes) * 10 + 0.5 + (l.npc.i + l.npc.j) * 0.001
         }
+    }
+
+    /// where someone standing looks when they look aside
+    static let aside = ["down": "right", "right": "down", "left": "down", "up": "left"]
+    /// Someone who stands (not who sits) looks aside for 3.5 s of every 12.
+    static func looksAside(pose: String, t: Double) -> Bool {
+        pose != "sit" && t.truncatingRemainder(dividingBy: 12) >= 8.5
     }
 
     /// The art's animals, the balloon, the clouds and the islets, found by their names, each from where it was drawn.
@@ -249,8 +263,45 @@ public final class CampusScene: WorldScene {
             else if name.hasPrefix("squirrel:") { kind = "squirrel:SW" }
             else if name.hasPrefix("bird:plaza:") { kind = "pigeon" }
             guard let kind else { continue }
+            // a duck's ripple ring goes along with it, just under it, round where it sits on the water
+            if kind == "duck", let d = n as? SKSpriteNode {
+                let ring = SKShapeNode(ellipseOf: CGSize(width: 18 * px, height: 9 * px))
+                ring.fillColor = .clear; ring.strokeColor = SKColor(red: 0.81, green: 0.92, blue: 1, alpha: 0.45); ring.lineWidth = max(1, 0.7 * px)
+                ring.position = CGPoint(x: d.size.width / 2, y: -d.size.height + 2 * px); ring.zPosition = -0.05
+                d.addChild(ring)
+            }
             var rng = SeededRandom(name)
             ambient.append((n, kind, n.position, n.zPosition, Double(rng.range(0, 40))))
+        }
+    }
+
+    /// The vans, found by their names. Through a repaint they drive on from where they were.
+    private func collectCars(_ art: CampusArt) {
+        let was = Dictionary(traffic.cars.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        traffic = Traffic(art.cars.map { c in
+            var c = c
+            if let w = was[c.id], w.at == c.at, w.lane == c.lane, w.alongI == c.alongI { c.s = w.s; c.alpha = w.alpha }
+            return c
+        })
+        carNodes = [:]
+        for n in content.children { if let name = n.name, name.hasPrefix("car:") { carNodes[name] = (n, n.position) } }
+        placeCars()
+    }
+
+    private func driveCars(_ dt: Double) {
+        guard !carNodes.isEmpty else { return }
+        traffic.step(dt, people: walkers.values.map(\.pos))
+        placeCars()
+    }
+
+    private func placeCars() {
+        guard let art else { return }
+        for c in traffic.cars {
+            guard let n = carNodes[c.id] else { continue }
+            let sh = c.shift
+            n.node.position = CGPoint(x: n.base.x + sh.x * px, y: n.base.y - sh.y * px)
+            n.node.alpha = c.alpha
+            n.node.zPosition = Traffic.key(c, boxes: art.boxes) * 10
         }
     }
 
@@ -269,11 +320,16 @@ public final class CampusScene: WorldScene {
             let x = t + a.phase
             switch a.kind {
             case "duck":
-                a.node.position = CGPoint(x: a.base.x + CGFloat(cos(x * 0.35)) * 5 * u, y: a.base.y + CGFloat(sin(x * 0.35)) * 2.5 * u + CGFloat(sin(x * 2.1)) * 0.4 * u)
+                // a slow paddle round a loop about a tile across, bobbing, turned the way it swims (5 Dec: a third of a
+                // tile in 18 s read as standing still)
+                let w = 0.3, east = sin(x * w) < 0
+                let p = CGPoint(x: a.base.x + CGFloat(cos(x * w)) * 13 * u, y: a.base.y + CGFloat(sin(x * w)) * 5 * u + CGFloat(sin(x * 2.1)) * 0.5 * u)
+                // a duck drawn facing SW looks left; one drawn facing SE looks right
+                face(a.node, flipped: (a.node.name ?? "").hasPrefix("duck:SE:") ? !east : east, at: p)
             case "bird":
                 // a hop every few seconds; now and then off for a short flight round its perch, over everything, wings
                 // beating, and back
-                let f = x.truncatingRemainder(dividingBy: 26)
+                let f = x.truncatingRemainder(dividingBy: 14)
                 if f < 4 {
                     let s = f / 4, r = CGFloat(sin(s * .pi))
                     a.node.position = CGPoint(x: a.base.x + CGFloat(sin(s * 2 * .pi)) * 18 * u, y: a.base.y + r * 26 * u)
@@ -319,14 +375,16 @@ public final class CampusScene: WorldScene {
                 a.node.position = CGPoint(x: a.base.x + wiggle, y: a.base.y + up * 9 * u)
             case "islet":
                 // the little islands float: a slow bob, each in its own time
-                a.node.position = CGPoint(x: a.base.x, y: a.base.y + CGFloat(sin(x * 0.55)) * 3 * u)
+                a.node.position = CGPoint(x: a.base.x + CGFloat(sin(x * 0.11)) * 4 * u, y: a.base.y + CGFloat(sin(x * 0.5)) * 6 * u)
             case "flyer":
                 a.node.position = CGPoint(x: a.base.x + CGFloat(cos(x * 0.18)) * 26 * u, y: a.base.y + CGFloat(sin(x * 0.18)) * 9 * u + CGFloat(sin(x * 0.9)) * 2 * u)
                 a.node.yScale = 1 - 0.35 * CGFloat(abs(sin(x * 5)))
             case "balloon":
-                a.node.position = CGPoint(x: a.base.x + CGFloat(sin(x * 0.07)) * 14 * u, y: a.base.y + CGFloat(sin(x * 0.31)) * 6 * u)
+                // it drifts along the island's edge and back, rising and sinking as it goes (5 Dec: under a pixel a
+                // second read as hanging still)
+                a.node.position = CGPoint(x: a.base.x + CGFloat(sin(x * 0.05)) * 70 * u, y: a.base.y + CGFloat(sin(x * 0.13)) * 22 * u + CGFloat(sin(x * 0.9)) * 2 * u)
             case "cloud":
-                a.node.position = CGPoint(x: a.base.x + CGFloat(sin(x * 0.025)) * 30 * u, y: a.base.y)
+                a.node.position = CGPoint(x: a.base.x + CGFloat(sin(x * 0.035)) * 90 * u, y: a.base.y + CGFloat(sin(x * 0.09)) * 4 * u)
             default: break
             }
         }
@@ -1022,7 +1080,7 @@ public final class CampusScene: WorldScene {
         if !poofs.isEmpty { advancePoofs(dt) }
         if animationsEnabled {
             clock += dt
-            moveAmbient(clock); placeLocals(at: clock); placeDevOps(at: clock, dt: dt); moveMine(clock)
+            moveAmbient(clock); placeLocals(at: clock); placeDevOps(at: clock, dt: dt); moveMine(clock); driveCars(dt)
             // in a fixed order: who moves first decides who waits, so the walk is the same on every machine and run
             for w in walkers.values.sorted(by: { $0.key < $1.key }) {
                 if w.idle > 0 {
