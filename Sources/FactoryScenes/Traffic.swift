@@ -38,14 +38,30 @@ public struct Traffic {
     /// Its draw order among the art's objects (their keys): just over everything it stands wholly in front of (past a
     /// box's far side along i or j, and level with it across), and under the rest, so a lamp or a tree on the near kerb
     /// stays in front of it as it drives by. A long van beside a thin lamp is the case a point's depth gets wrong.
+    /// When what it is past and what is in front of it disagree (keys from the art's own order), what is in front wins:
+    /// better a van a little behind something than drawn through it.
     public static func key(_ c: Car, boxes: [Box]) -> CGFloat {
         let b = c.box
-        var k = b.i0 + b.j0 + 0.3
+        var lo = b.i0 + b.j0 + 0.3, hi = CGFloat.greatestFiniteMagnitude
         for o in boxes {
-            let past = (b.i0 >= o.i1 && o.j0 < b.j1 + 1 && o.j1 > b.j0 - 1) || (b.j0 >= o.j1 && o.i0 < b.i1 + 1 && o.i1 > b.i0 - 1)
-            if past { k = max(k, o.key + 0.005) }
+            let levelJ = o.j0 < b.j1 + 1 && o.j1 > b.j0 - 1, levelI = o.i0 < b.i1 + 1 && o.i1 > b.i0 - 1
+            if (b.i0 >= o.i1 && levelJ) || (b.j0 >= o.j1 && levelI) { lo = max(lo, o.key + 0.005) }
+            else if (o.i0 >= b.i1 && levelJ) || (o.j0 >= b.j1 && levelI) { hi = min(hi, o.key - 0.005) }
         }
-        return k
+        return min(lo, hi)
+    }
+
+    /// Someone on foot at `p` stepping towards `next` waits when that step would take them into a van (its footprint
+    /// with room round it). Someone already that close may step on: away from it, since a van never drives at anyone.
+    public func blocks(_ p: CGPoint, to next: CGPoint) -> Bool {
+        let d = CGPoint(x: next.x - p.x, y: next.y - p.y), len = hypot(d.x, d.y)
+        guard len > 0.001 else { return false }
+        let ahead = CGPoint(x: p.x + d.x / len * min(len, 0.35), y: p.y + d.y / len * min(len, 0.35))
+        func near(_ q: CGPoint, _ c: Car) -> Bool {
+            let b = c.box, m: CGFloat = 0.3
+            return q.x > b.i0 - m && q.x < b.i1 + m && q.y > b.j0 - m && q.y < b.j1 + m
+        }
+        return cars.contains { $0.alpha > 0 && near(ahead, $0) && !near(p, $0) }
     }
 
     /// tiles a second
@@ -85,7 +101,7 @@ public struct Traffic {
             // someone in the road just ahead
             for p in people {
                 let along = c.alongI ? p.x : p.y, across = c.alongI ? p.y : p.x
-                if abs(across - c.lane) < 1.3, along > c.front - 0.2, along < c.front + 1.5 { wait = true; break }
+                if abs(across - c.lane) < 1.15, along > c.front - 0.2, along < c.front + 1.5 { wait = true; break }
             }
             c.waiting = wait
             if !wait { c.s = next }
