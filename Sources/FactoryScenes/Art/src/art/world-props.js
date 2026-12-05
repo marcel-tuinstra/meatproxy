@@ -219,7 +219,8 @@
         if (!white) sub.box(i + .04, j - .095, z + 2.6, i + .2, j + .095, z + 3, "#f4f1ea");
       }
     });
-    // a ripple ring on the water
+    // a ripple ring on the water (a duck that swims gets its ring from the app, so it goes along)
+    if (o.swims) return;
     const [x, y] = P(i, j, z);
     W.water.push(["e", x, y + 1, 9, 4.5, null, "#cfeaff", .7, .45]);
   };
@@ -420,6 +421,8 @@
   Pr.van = function (W, i, j, z = 0, o = {}) {
     const col = o.col || "#f2efe6", alongI = (o.face || "SE") === "SE", L = o.len || 3.2, Wd = .78, H = o.h || 28;
     const g = W.group(sub => {
+      // a van that drives (o.drives) carries its shadow with it, in its own sprite, and leaves no pool on the road
+      if (o.drives) sub.box(alongI ? i - L / 2 + .15 : i - Wd + .15, alongI ? j - Wd - .35 : j - L / 2 - .35, z, alongI ? i + L / 2 + .3 : i + Wd + .3, alongI ? j + Wd : j + L / 2, z + .05, "#140c22", {opacity: .26});
       if (alongI) {
         sub.box(i - L / 2, j - Wd, z + 4, i + L / 2 - .9, j + Wd, z + H, col, {deco: {front: [[i - L / 2 + .1, z + 7, i + L / 2 - 1, z + 8.4, o.stripe || "#3f6fd8"]], top: [[i - L / 2 + .2, j - Wd + .2, i + L / 2 - 1.1, j + Wd - .2, shade(col, .94)]]}, text: o.logo ? [{f: "front", a: i - .45, z: z + 12.5, t: o.logo, s: 6.4, c: o.ink || "#2a2433", wt: 800, font: o.font, ls: .4}] : []});
         sub.box(i + L / 2 - .9, j - Wd, z + 4, i + L / 2, j + Wd, z + H - 7, col, {deco: {front: [[i + L / 2 - .82, z + 12, i + L / 2 - .12, z + H - 9, (window.__NIGHT ? "#5a7aa8" : "!#9fd0ff")]], right: [[j - Wd + .1, z + 12, j + Wd - .1, z + H - 9, (window.__NIGHT ? "#5a7aa8" : "!#9fd0ff")], [j - Wd + .06, z + 6, j - Wd + .3, z + 8.4, "!#fff3c0"], [j + Wd - .3, z + 6, j + Wd - .06, z + 8.4, "!#fff3c0"], [j - Wd, z + 4, j + Wd, z + 5.4, "#2a2433"]]}});
@@ -432,6 +435,7 @@
         wheel(sub, false, j - L / 2 + .65, i - Wd + .02, z, 4.6, .1); wheel(sub, false, j + L / 2 - .7, i - Wd + .02, z, 4.6, .1);
       }
     });
+    if (o.drives) return g;
     if (alongI) W.pool(i + L / 2 + 1.6, j, z, 34, "#fff3c0", .3); else W.pool(i, j + L / 2 + 1.6, z, 34, "#fff3c0", .3);
     W.shadow(alongI ? i - L / 2 : i - Wd, alongI ? j - Wd : j - L / 2, alongI ? i + L / 2 : i + Wd, alongI ? j + Wd : j + L / 2, 16, z, .6);
     return g;

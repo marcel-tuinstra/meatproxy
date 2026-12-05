@@ -346,6 +346,8 @@ public struct CampusArt {
     /// the plaza fountain's jets, each from where it leaves the column to where it lands (art units), and the roof vents
     /// that steam (the food truck's: where, and the object it sits on)
     public var jets: [[CGPoint]] = [], vents: [(at: CGPoint, on: String)] = []
+    /// the vans that drive: each along its road (i or j) in its lane, drawn at `at`, driving from `from` to `to` (tiles)
+    public var cars: [Traffic.Car] = []
     public struct Rack { public var c: Int, r: Int, pts: [CGPoint] }
     public var storeys: [Storey], fountain: CGPoint
     /// what you can click, in tiles: "building:claude", "building:chatgpt", "building:engine", "fountain"
@@ -376,6 +378,11 @@ public struct CampusArt {
         }
         jets = ((d["jets"] as? [[Any]]) ?? []).map { $0.map(point) }
         vents = ((d["vents"] as? [[String: Any]]) ?? []).map { (point($0["at"]), $0["on"] as? String ?? "") }
+        cars = ((d["cars"] as? [[String: Any]]) ?? []).compactMap { c in
+            guard let id = c["id"] as? String else { return nil }
+            return Traffic.Car(id: id, alongI: (c["axis"] as? String ?? "i") == "i", at: num(c["at"]), lane: num(c["lane"]), len: num(c["len"]),
+                               from: num(c["from"]), to: num(c["to"]))
+        }
         if let m = d["mine"] as? [String: Any] {
             func spot(_ a: Any?) -> MineSpot? {
                 guard let s = a as? [String: Any], let name = s["name"] as? String else { return nil }
