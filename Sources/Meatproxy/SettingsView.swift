@@ -94,7 +94,7 @@ private struct GeneralSettings: View {
                         .accessibilityLabel("Text size")
                 }
                 RowDivider()
-                SwitchRow("Sounds", "Things on the island answer when you click them: a van honks, a duck quacks.", isOn: $model.sounds)
+                SwitchRow("Sounds", "Click a duck and it quacks. Inside a project you hear people typing, and a busy floor murmurs.", isOn: $model.sounds)
                 RowDivider()
                 SwitchRow("Single-key shortcuts (N, 1, 2, ?)", "Off for voice control, or when they get in your way. Esc and the ⌘ keys stay.", isOn: $model.singleKeys)
                 RowDivider()

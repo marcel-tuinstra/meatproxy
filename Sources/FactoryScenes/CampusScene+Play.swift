@@ -129,17 +129,26 @@ extension CampusScene {
         let seed = UInt64(r.next() * 1_000_000), pitch = Double(r.range(0.88, 1.14)), pan = self.pan(of: toy.node)
         let sounds = IslandSounds.shared
         let flying = toy.kind == "bird" && toy.node.zPosition >= 2900
+        // a click again soon after picks another recording of the same: a duck has more than one quack
+        let again = seed &+ UInt64(clock * 10)
         switch toy.kind {
-        case "car": sounds.play(.honk, pan: pan, pitch: toy.name == "car:0" ? 0.86 : (toy.name == "car:1" ? 1.12 : 1))
-        case "duck": sounds.play(.quack, pan: pan, pitch: pitch, seed: seed)
-        case "balloon": sounds.play(.burner, pan: pan, seed: seed)
-        case "bird", "flyer": sounds.play(.chirp, pan: pan, pitch: toy.kind == "flyer" ? 0.8 : pitch, seed: seed &+ UInt64(clock * 10))
-        case "pigeon": sounds.play(.coo, pan: pan, pitch: pitch)
-        case "squirrel:SW", "squirrel:SE", "climber": sounds.play(.chatter, pan: pan, pitch: pitch, seed: seed &+ UInt64(clock * 10))
-        case "cloud": sounds.play(.rain, pan: pan, seed: seed, gain: 0.8); rain(on: toy.node)
+        case "car": sounds.play(.honk, pan: pan, seed: again)
+        case "duck": sounds.play(.quack, pan: pan, pitch: Double(r.range(0.94, 1.06)), seed: again)
+        case "balloon": sounds.play(.burner, pan: pan)
+        case "bird":
+            // a perched bird flutters off and sings; one already up only sings
+            if !flying { sounds.play(.takeoff, pan: pan, variant: 2, gain: 0.7) }
+            sounds.play(.chirp, pan: pan, pitch: Double(r.range(0.95, 1.08)), seed: again)
+        case "flyer":
+            sounds.play(.takeoff, pan: pan, variant: 1, gain: 0.6)
+            sounds.play(.chirp, pan: pan, pitch: 1.06, seed: again, gain: 0.6)
+        case "pigeon": sounds.play(.coo, pan: pan, pitch: Double(r.range(0.95, 1.05)), seed: again)
+        case "squirrel:SW", "squirrel:SE", "climber": sounds.play(.chatter, pan: pan, pitch: Double(r.range(0.95, 1.1)), seed: again)
+        case "cloud": sounds.play(.rain, pan: pan); rain(on: toy.node)
         case "islet": sounds.play(.plop, pan: pan, pitch: pitch)
         case "local":
-            sounds.play(.hello, pan: pan, pitch: Double(r.range(0.8, 1.35)), seed: seed &+ UInt64(clock * 10))
+            // everyone whistles their own hello, in their own key
+            sounds.play(.whistle, pan: pan, pitch: Double(r.range(0.88, 1.15)), seed: again)
             if let k = Int(toy.name.dropFirst(6)), k < locals.count, let l = locals[k] { say(Self.greeting(toy.name, clock), on: l.node) }
         default: break
         }

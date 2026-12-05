@@ -30,6 +30,8 @@ public final class FloorScene: WorldScene {
     private(set) var selectedSubAgent: String?
     private var painted = false
     private var walkMap: FloorWalkMap?
+    /// what the floor sounds like (keyboards, a phone, the murmur)
+    private var workfloor = WorkfloorSounds()
     /// rooms forced by debugWalk, so the next refresh does not send them back
     private var debugRooms: [String: String] = [:]
 
@@ -72,6 +74,7 @@ public final class FloorScene: WorldScene {
         self.art = art
         if fresh {
             content.removeAllChildren(); people = [:]; marker = nil; painted = true; factoryLayer = nil; factoryKey = "-"; ceoFigure = nil
+            workfloor = WorkfloorSounds()
             let bg = SKSpriteNode(color: SKColor(red: 0.13, green: 0.11, blue: 0.23, alpha: 1), size: CGSize(width: 40000, height: 40000)); bg.zPosition = -2000
             content.addChild(bg)
             if let g = place(art.ground, z: -500) { content.addChild(g) }
@@ -695,9 +698,28 @@ public final class FloorScene: WorldScene {
             layout(p)
         }
         declutterPlates()
+        sound(dt)
         if let m = marker, let id = selectedSubAgent ?? selectedSession, let p = who(id) { placeMarker(m, p) }
         hoverRoom?.lineWidth = screenWidth(1.5)
         if pointer != nil { hover(at: pointerInScene) }
+    }
+
+    /// The floor at work, out loud (WorkfloorSounds): what each person does this frame, panned to where they are.
+    private func sound(_ dt: Double) {
+        let sounds = IslandSounds.shared
+        guard sounds.on else { return }
+        let seen = visibleRect, mid = cam.position.x, half = max(1, seen.width / 2)
+        let now = people.values.map { p -> WorkfloorSounds.Person in
+            let t = clock + p.phase * 7
+            let still = p.loop.isEmpty ? (pose: p.pose, mood: p.mood) : IdleMotion.frame(p.loop, t: t)
+            return WorkfloorSounds.Person(
+                id: p.id, pose: still.pose, step: p.loop.isEmpty ? 0 : IdleMotion.step(p.loop, t: t), state: p.state,
+                room: p.room, walking: p.moving, seated: !p.moving && p.spot.seat > 0, burst: IdleMotion.burst(p.loop),
+                pan: (p.node.position.x - mid) / half, visible: seen.contains(p.node.position))
+        }
+        let out = workfloor.step(now, dt: dt)
+        for c in out.cues { sounds.play(c.sound, pan: c.pan, seed: c.seed, gain: c.gain, length: c.length) }
+        sounds.hum(out.hum)
     }
 
     /// A debug aid for window shots: sends a person (and their helpers) to another room, as if their work moved there.
