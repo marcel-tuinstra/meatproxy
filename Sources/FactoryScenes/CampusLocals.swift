@@ -171,6 +171,16 @@ public struct CampusLocals {
         }
     }
 
+    /// Where someone's draw order is taken from: where they stand, or, on a seat (and sitting down or getting up), the
+    /// seat's front. The seat itself lies inside the bench's box, so a sitter sorted by it was drawn behind their own
+    /// bench, the backrest across their face (6 Dec); its front is outside the box, in front of it.
+    public func depthPoint(_ k: Int) -> CGPoint {
+        let l = people[k]
+        // (a picnic blanket is sat down on from behind: there the seat is the front)
+        if l.atSeat, let s = l.spot, walk.spots[s].from.x + walk.spots[s].from.y > l.pos.x + l.pos.y { return walk.spots[s].from }
+        return l.pos
+    }
+
     /// What someone does at a spot, on repeat: a sitter rests and dozes off, a coffee is sipped, the ducks are pointed at.
     public static func loop(_ act: String) -> [IdleMotion.Step] {
         switch act {
@@ -229,7 +239,7 @@ public struct CampusLocals {
         let d = CGPoint(x: next.x - p.x, y: next.y - p.y), len = hypot(d.x, d.y)
         guard len > 0.001 else { return false }
         let q = CGPoint(x: p.x + d.x / len * 0.05, y: p.y + d.y / len * 0.05)
-        return people.contains { Self.closesIn(from: p, to: q, on: $0.pos, seated: $0.atSeat || groundOnly) }
+        return people.contains { Self.closesIn(from: p, to: q, on: $0.pos, seated: $0.atSeat, groundOnly: groundOnly) }
     }
 
     /// How much room two people have, 1 just enough: on the ground (`gap`, a sitter `seatedGap`) and on screen, where one
@@ -238,24 +248,35 @@ public struct CampusLocals {
     public static func room(_ a: CGPoint, _ b: CGPoint, seated: Bool = false) -> CGFloat {
         let di = b.x - a.x, dj = b.y - a.y, ground = hypot(di, dj) / (seated ? seatedGap : gap)
         if seated { return ground }
-        let sx = (di - dj) * 16 / 13, sy = (di + dj) * 8 / 18
-        return min(ground, hypot(sx, sy))
+        return min(ground, screenRoom(a, b))
+    }
+    /// The room two figures have on screen alone, 1 just enough (a body's width across, most of its height up and down).
+    static func screenRoom(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
+        let di = b.x - a.x, dj = b.y - a.y
+        return hypot((di - dj) * 16 / 13, (di + dj) * 8 / 18)
     }
     /// Whether a step from p to q takes someone closer than they may come to o. A step away from o on the ground is
-    /// always free (even one that passes behind them on screen): so whoever is too close can always get away, and two
-    /// never wait for each other for good.
-    static func closesIn(from p: CGPoint, to q: CGPoint, on o: CGPoint, seated: Bool, groundOnly: Bool = false) -> Bool {
-        let d1 = hypot(q.x - o.x, q.y - o.y)
-        guard d1 < hypot(p.x - o.x, p.y - o.y) - 0.0001 else { return false }
+    /// free, so whoever is too close can always get away and two never wait for each other for good, unless it slides
+    /// them further over o on screen (6 Dec: a step away along the line of sight walked one straight through the other).
+    /// `away`: whether that holds for a step away too (not for a walker of the team: who is in its way always steps aside).
+    static func closesIn(from p: CGPoint, to q: CGPoint, on o: CGPoint, seated: Bool, groundOnly: Bool = false, away: Bool = true) -> Bool {
+        let d0 = hypot(p.x - o.x, p.y - o.y), d1 = hypot(q.x - o.x, q.y - o.y)
+        guard d1 < d0 - 0.0001 else {
+            // (one too close on the ground gets away first, whatever it looks like, and so does one long held up)
+            let s0 = screenRoom(p, o)
+            return away && !seated && !groundOnly && d0 >= gap && s0 < 1 && screenRoom(q, o) < s0 - 0.0001
+        }
         if groundOnly && !seated { return d1 < gap }
         return room(q, o, seated: seated) < 1
     }
 
     /// Who k would close in on with a step to q: one of the others, or a walker (as -1).
     func blocker(_ k: Int, to q: CGPoint, walkers: [CGPoint]) -> Int? {
-        let p = people[k].pos, groundOnly = people[k].stalled > 4
-        for (n, o) in people.enumerated() where n != k && Self.closesIn(from: p, to: q, on: o.pos, seated: o.atSeat, groundOnly: groundOnly) { return n }
-        return walkers.contains { Self.closesIn(from: p, to: q, on: $0, seated: false, groundOnly: groundOnly) } ? -1 : nil
+        // held up a while: a step away is free again, even one that slides over someone on screen (two who stand over
+        // each other, each in the other's way, would otherwise wait for good)
+        let p = people[k].pos, groundOnly = people[k].stalled > 4, away = people[k].stalled <= 1
+        for (n, o) in people.enumerated() where n != k && Self.closesIn(from: p, to: q, on: o.pos, seated: o.atSeat, groundOnly: groundOnly, away: away) { return n }
+        return walkers.contains { Self.closesIn(from: p, to: q, on: $0, seated: false, groundOnly: groundOnly, away: false) } ? -1 : nil
     }
 
     // MARK: a step of time
@@ -361,7 +382,7 @@ public struct CampusLocals {
         let near = others.filter { hypot($0.x - p.x, $0.y - p.y) < 1.5 && hypot($0.x - p.x, $0.y - p.y) > 0.25 }
         guard let target = people[k].path.last else { giveUp(k, walkers: walkers); return }
         if let way = map.find(p, target, avoiding: near, r: 0.55), way.count >= 2 {
-            let w = Self.trim(way, at: p)
+            let w = trim(way, at: p)
             if let n = w.first, !closesIn(k, toward: n, walkers: walkers) { people[k].path = w; return }
         }
         // aside: the axis step (0.8 to 1.2 tiles) that ends furthest from whoever is near, clear of everything on the way
@@ -379,7 +400,7 @@ public struct CampusLocals {
             }
         }
         guard let (c, _) = best else { giveUp(k, walkers: walkers); return }
-        people[k].path = [c] + (map.find(c, target).map { Self.trim($0, at: c) } ?? [])
+        people[k].path = [c] + (map.find(c, target).map { trim($0, at: c) } ?? [])
     }
 
     /// Whether k's first bit of a step towards n closes in on someone.
@@ -390,11 +411,21 @@ public struct CampusLocals {
     }
 
     /// A way without its start and the snap onto the grid right by it: a hair's step that would close in on who stands
-    /// right there would hold them up for good.
-    static func trim(_ way: [CGPoint], at p: CGPoint) -> [CGPoint] {
+    /// right there would hold them up for good. Not a snap that is a corner, though: going straight on past it would
+    /// cut across what they keep off (6 Dec: one stopped just short of the corner of a zebra cut across the road).
+    func trim(_ way: [CGPoint], at p: CGPoint) -> [CGPoint] {
         var w = Array(way.dropFirst())
-        while w.count > 1, hypot(w[0].x - p.x, w[0].y - p.y) < 0.15 { w.removeFirst() }
+        while w.count > 1, hypot(w[0].x - p.x, w[0].y - p.y) < 0.15, onGround(p, w[1]) { w.removeFirst() }
         return w
+    }
+
+    /// Whether the straight line from a to b stays on ground they walk (a zebra counts).
+    func onGround(_ a: CGPoint, _ b: CGPoint) -> Bool {
+        let n = max(1, Int(hypot(b.x - a.x, b.y - a.y) / 0.05))
+        return (0...n).allSatisfy { k in
+            let t = CGFloat(k) / CGFloat(n)
+            return [1, 2].contains(walk.tile(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)))
+        }
     }
 
     /// Off to something else (the spot they were going to is free again; who they went to see is not waited for).
@@ -438,7 +469,7 @@ public struct CampusLocals {
         var lastHost: Int?
         if case .meet(let h, _) = last { lastHost = h }
         if people[k].rng.next() < 0.35, let (h, at) = someoneToSee(k, not: lastHost), let way = map.find(me, at) {
-            people[k].goal = .meet(h, at); people[k].path = Self.trim(way, at: me) + [at]
+            people[k].goal = .meet(h, at); people[k].path = trim(way, at: me) + [at]
             people[h].visitor = k
             return
         }
@@ -451,7 +482,7 @@ public struct CampusLocals {
             let s = tries.remove(at: pick)
             if let way = map.find(me, spots[s].from) {
                 people[k].spot = s; people[k].goal = .spot(s)
-                people[k].path = Self.trim(way, at: me) + (spots[s].seated ? [] : [spots[s].at])
+                people[k].path = trim(way, at: me) + (spots[s].seated ? [] : [spots[s].at])
                 return
             }
         }

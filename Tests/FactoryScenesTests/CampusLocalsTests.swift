@@ -41,6 +41,8 @@ struct CampusLocalsTests {
         var closest = CGFloat.infinity, worstSeat = CGFloat.infinity, nearest = CGFloat.infinity
         var stuck = Array(repeating: 0.0, count: l.people.count), longestStill = 0.0
         var over: [String: Double] = [:], longestOver = 0.0
+        // how long two on foot were drawn well into each other (one walking through the other), all pairs together
+        var through = 0.0
         // two walkers pacing the north sidewalk of the west road (a lane), to and fro
         var walkers = [CGPoint(x: 12, y: 20.4), CGPoint(x: 26, y: 19.6)], dirs: [CGFloat] = [1, -1], held = [0.0, 0.0]
         let dt = 1.0 / 30
@@ -76,6 +78,7 @@ struct CampusLocalsTests {
             for (a, (n, p)) in feet.enumerated() {
                 for (m, q) in feet.dropFirst(a + 1) {
                     closest = min(closest, hypot(p.pos.x - q.pos.x, p.pos.y - q.pos.y))
+                    if CampusLocals.screenRoom(p.pos, q.pos) < 0.7 { through += dt }
                     if CampusLocals.room(p.pos, q.pos) < 0.95, still.contains(n), still.contains(m) { overNow.insert(p.key + q.key) }
                 }
                 for w in walkers { closest = min(closest, hypot(p.pos.x - w.x, p.pos.y - w.y)) }
@@ -85,14 +88,33 @@ struct CampusLocalsTests {
             for key in over.keys where !overNow.contains(key) { over[key] = 0 }
             longestOver = max(longestOver, over.values.max() ?? 0)
         }
-        print("locals \(seed): closest \(closest), to a thing \(nearest), longest one over another \(longestOver)")
+        print("locals \(seed): closest \(closest), to a thing \(nearest), longest one over another \(longestOver), through \(through)")
         #expect(closest >= 0.58, "two came within \(closest) of each other")
         #expect(longestOver < 1.5, "two stood one over the other on screen for \(longestOver) s")
+        // 6 Dec: nobody walks through anybody on screen (a step away along the line of sight used to)
+        #expect(through < 0.5, "two were drawn into each other for \(through) s")
         #expect(worstSeat >= 0.3, "someone stood \(worstSeat) from someone sitting")
         #expect(longestStill < 25, "someone stood still on their way for \(longestStill) s")
         // everyone got about: most did three things or more, and they talked
         #expect(visited.filter { $0.count >= 3 }.count >= l.people.count * 2 / 3, "\(visited.map(\.count))")
         #expect(talks >= 4, "only \(talks) talks")
+    }
+
+    /// 6 Dec: a sitter is sorted by their seat's front, outside the bench, not by the seat inside it (drawn behind
+    /// their own bench, the backrest across their face); who stands, by where they stand.
+    @Test func aSitterIsDrawnByTheirSeatsFront() {
+        let l = life
+        var sitters = 0, benches = 0
+        for (k, p) in l.people.enumerated() {
+            if p.mode == .sit, let s = p.spot {
+                sitters += 1
+                let f = l.spots[s].from
+                // a bench is sat down on from its front; a picnic blanket from behind, where the seat itself is the front
+                #expect(l.depthPoint(k) == (f.x + f.y > p.pos.x + p.pos.y ? f : p.pos))
+                if f.x + f.y > p.pos.x + p.pos.y { benches += 1 }
+            } else { #expect(l.depthPoint(k) == p.pos) }
+        }
+        #expect(sitters >= 3 && benches >= 1)
     }
 
     @Test func twoWhoTalkFaceEachOther() {
