@@ -312,6 +312,7 @@ final class AppModel: ObservableObject {
                             title: Prune Docker images older than a week on api-01?
                             kind: fix
                             you: "Approve: let DevOps prune Docker images older than a week on api-01"
+                            action: api-01 docker-prune
                             status: open
                             asked: \(ISO8601DateFormatter().string(from: Date().addingTimeInterval(-600)))
                             ---
@@ -1379,16 +1380,22 @@ final class AppModel: ObservableObject {
     func answer(_ decision: FactoryDecision, in project: Project, yes: Bool, note: String) async -> String? {
         guard let root = project.factory?.root, !decision.file.isEmpty else { return "This question has no file." }
         let url = URL(fileURLWithPath: root).appendingPathComponent(decision.file)
-        let result: String? = await Task.detached(priority: .userInitiated) {
+        var result: String? = await Task.detached(priority: .userInitiated) {
             do { try DecisionAnswer.answer(url, yes: yes, note: note); return nil } catch { return error.localizedDescription }
         }.value
+        let written = result == nil
+        // a yes on a Server room fix with action: lets exactly that action run once (engine room v4)
+        if result == nil, yes, project.id == World.opsID, decision.opsAction != nil, !fixture {
+            do { if try !OpsGrants().grant(decision) { result = "Answered, but its action is not one the ops tool can run: the DevOps agent asks again." } }
+            catch { result = "Answered, but the yes could not be saved for the ops tool: \(error.localizedDescription)" }
+        }
         // your answer wakes the CEO a few minutes later (D47), unless the factory says otherwise
         let wakes = project.id == World.opsID ? projectSettings.devops.heartbeat.wakeOnAnswer : projectSettings.entry(project.root)?.heartbeat.wakeOnAnswer ?? false
-        if result == nil, wakes {
+        if written, wakes {
             heartbeats.wake(project.root, .answered([decision.id]))
         }
         // a lesson: the ledger notes your answer, and a yes opens the Claude chat that makes the change
-        if result == nil, project.id == World.mineID {
+        if written, project.id == World.mineID {
             MineRoom.recordAnswer(at: heartbeats.mineFolder)
             if yes { openLesson(decision) }
         }

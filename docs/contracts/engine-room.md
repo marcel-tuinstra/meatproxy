@@ -1,6 +1,6 @@
 # Meatproxy Server room contract
 
-**Name:** `meatproxy-engine-room` · **Current version:** 3 · **Owner:** this repository
+**Name:** `meatproxy-engine-room` · **Current version:** 4 · **Owner:** this repository
 
 The Server room's DevOps agent watches your servers and sites and may work on them
 semi-autonomously, as far as each server allows. This document is the contract between the
@@ -11,6 +11,7 @@ agent and Meatproxy. Anything that is not in it is not agreed.
 | 1 | 2026-11-15 | The workspace, alerts, the ops tool with per-server autonomy, decisions, the journal, the heartbeat run. |
 | 2 | 2026-11-24 | Requests: a factory's to-do for DevOps, sent by you, arrives as an alert with `kind: request` (D86). |
 | 3 | 2026-12-06 | Meatproxy hands a factory's to-do for DevOps to the agent on its own (no Send to DevOps press needed), once per to-do; every decision carries a `you:` line. |
+| 4 | 2026-12-06 | `action:` on a decision: your yes lets exactly that fix run once on a server that only allows diagnosing. `pin-image` and `pin-rollback`. |
 
 ## The workspace
 
@@ -87,6 +88,8 @@ Meatproxy --ops <server> <action> [argument]
 | `restart-container <name>` | safe fix | `docker restart <name>` |
 | `docker-prune` | safe fix | images and build cache older than 7 days |
 | `journal-vacuum` | safe fix | `sudo -n journalctl --vacuum-time=7d` |
+| `pin-image <stack> <image@sha256:…>` | fix (v4) | in `/var/www/<stack>/compose.yml`, the one image line pinned by digest gets the new digest; validated (`docker compose config --quiet`, `config --images` lists it) in a temporary file first, the old file kept as `compose.yml.before-<UTC time>`, the new one moved over it as root:root 0640. Restarts and deploys nothing. |
+| `pin-rollback <stack>` | fix (v4) | puts the newest `compose.yml.before-…` back (validated first); the replaced file is kept as `compose.yml.rolled-back-…` |
 
 What a server allows is set in Meatproxy per server and checked by the tool, not by the
 agent:
@@ -97,8 +100,14 @@ agent:
 | Diagnose, ask (`observe`) | yes | refused: file a decision |
 | Safe fixes (`safeFixes`) | yes | yes |
 
-An argument is a unit or container name (letters, digits, `@ . _ : -`, at most 80). Anything
-else is refused. The tool connects with ssh in batch mode with your own keys and agent;
+**Your yes, once (v4).** A fix the tool refuses becomes a decision with `action: <server> <action> [args]`. When you
+say yes, Meatproxy records exactly that action in `~/Library/Application Support/Meatproxy/ops-grants.json`, outside
+the agent's workspace (its allowlist denies writing it). The ops tool then runs it once on that server, within a day,
+and logs `→ exit 0 (yes on D-NNNN)`. A different argument, a second run or a server left alone (`off`) is refused.
+
+An argument is a unit or container name (letters, digits, `@ . _ : -`, at most 80); a stack is its folder name
+under `/var/www` (`a-z 0-9 - _`), and an image is `registry/path@sha256:<64 hex>`, never a tag. Anything else is
+refused. The tool connects with ssh in batch mode with your own keys and agent;
 it asks for no password and stores none. Every action, allowed or refused, is a line in
 `journal/actions.log`.
 
@@ -117,6 +126,8 @@ Check afterwards with `Meatproxy --ops <server> docker`. Installing or changing 
 through the devops repository, not through the ops tool. An account that already has passwordless sudo for
 everything needs no rule (the reads work as they are); the narrow rule is for a login without it, such as a
 dedicated ops account. What the agent may run stays limited by the ops tool's fixed actions either way.
+`pin-image` and `pin-rollback` need passwordless sudo for `test`, `grep`, `sed`, `tee`, `mktemp`, `chown`, `chmod`,
+`cp`, `mv`, `find` and `docker compose`: an account with passwordless sudo for everything has it.
 
 ## Decisions
 

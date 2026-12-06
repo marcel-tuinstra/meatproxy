@@ -1333,6 +1333,11 @@ private struct YourStep: View {
             Eyebrow("What you do")
             Text(line).font(.s15b).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+            // the exact action your yes lets run once, as the ops tool will run it
+            if let a = decision.opsAction {
+                Text("--ops " + a).font(.mono12).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled).help("Your yes lets exactly this run once, within a day")
+            }
             if decision.isTodo && decision.forDevOps {
                 if model.projectSettings.devops.enabled { SendToDevOps(project: project, decision: decision) }
                 else {
