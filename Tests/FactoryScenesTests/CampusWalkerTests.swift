@@ -74,6 +74,27 @@ struct CampusWalkerTests {
         #expect(longest < 4.5, "two walkers walked glued together for \(longest) s")
     }
 
+    /// 6 Dec: two of the team are never drawn deep into each other (one through the other on screen) for more than a
+    /// moment, all pairs together over five minutes. Passing on the two lanes of a sidewalk, a lane apart, one walks a
+    /// little in front of the other (a third of a body at most, the nearer one drawn in front): that is fine, and the
+    /// lanes keep it to that. Only where two cross at a corner may one cut in front of the other, briefly.
+    @Test(arguments: ["fixture", "walker", "team", "session", "crew", "night"]) func walkersAreNotDrawnIntoEachOther(seed: String) {
+        let scene = seed == "fixture" ? fixtureCampus() : campus(CampusScene.walkerCount, seed: seed)
+        var deep = 0.0, passing = CGFloat.infinity
+        for _ in 0..<(300 * 30) {
+            scene.tick(1.0 / 30)
+            let list = scene.walkers.values.sorted { $0.key < $1.key }
+            for a in list.indices { for b in list.indices where b > a {
+                let p = list[a], q = list[b], room = CampusLocals.screenRoom(p.pos, q.pos)
+                if room < 0.5 { deep += 1.0 / 30 }
+                let f = Facing.vector(p.dir), g = Facing.vector(q.dir)
+                if p.idle <= 0, q.idle <= 0, !p.path.isEmpty, !q.path.isEmpty, f.x * g.x + f.y * g.y < -0.5 { passing = min(passing, room) }
+            } }
+        }
+        #expect(deep < 1.5, "two of the team were drawn into each other for \(deep) s")
+        #expect(passing > 0.6, "two passing each other came within \(passing) on screen")
+    }
+
     /// The walkers the app puts out for the fixture world: the most recent sessions' cast.
     private func fixtureCampus() -> CampusScene {
         let world = Fixture.world()

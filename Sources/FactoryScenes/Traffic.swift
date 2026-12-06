@@ -61,7 +61,33 @@ public struct Traffic {
     /// stays in front of it as it drives by. A long van beside a thin lamp is the case a point's depth gets wrong.
     /// When what it is past and what is in front of it disagree (keys from the art's own order), what is in front wins:
     /// better a van a little behind something than drawn through it.
-    public static func key(_ c: Car, boxes: [Box]) -> CGFloat {
+    public static func key(_ c: Car, boxes: [Box]) -> CGFloat { let r = range(c, boxes: boxes); return min(r.lo, r.hi) }
+
+    /// The keys of all the vans: each its own, and one wholly in front of another (past its far side along i or j, and
+    /// level with it across) drawn over it (6 Dec: at the junction one waiting past a big building took the building's
+    /// key, and its nose went over the van crossing in front of it). The one in front goes up where nothing in front of
+    /// it stops that, else the one behind goes down.
+    public static func keys(_ cars: [Car], boxes: [Box]) -> [CGFloat] {
+        let ranges = cars.map { range($0, boxes: boxes) }
+        var k = ranges.map { min($0.lo, $0.hi) }
+        for _ in 0..<2 {
+            for a in cars.indices { for b in cars.indices where a != b && cars[a].alpha > 0 && cars[b].alpha > 0 && inFront(cars[a].box, of: cars[b].box) && k[a] <= k[b] {
+                if k[b] + 0.003 < ranges[a].hi { k[a] = k[b] + 0.003 } else { k[b] = k[a] - 0.003 }
+            } }
+        }
+        return k
+    }
+
+    /// Whether box a stands wholly in front of box b (and not b of a as well: two apart on both axes stand side by side on
+    /// screen, where their order does not show).
+    static func inFront(_ a: (i0: CGFloat, j0: CGFloat, i1: CGFloat, j1: CGFloat), of b: (i0: CGFloat, j0: CGFloat, i1: CGFloat, j1: CGFloat)) -> Bool {
+        let levelJ = a.j0 < b.j1 + 1 && a.j1 > b.j0 - 1, levelI = a.i0 < b.i1 + 1 && a.i1 > b.i0 - 1
+        let aFront = (a.i0 >= b.i1 && levelJ) || (a.j0 >= b.j1 && levelI), bFront = (b.i0 >= a.i1 && levelJ) || (b.j0 >= a.j1 && levelI)
+        return aFront && !bFront
+    }
+
+    /// Above what it is past (lo), under what is in front of it (hi).
+    static func range(_ c: Car, boxes: [Box]) -> (lo: CGFloat, hi: CGFloat) {
         let b = c.box
         var lo = b.i0 + b.j0 + 0.3, hi = CGFloat.greatestFiniteMagnitude
         for o in boxes {
@@ -69,7 +95,7 @@ public struct Traffic {
             if (b.i0 >= o.i1 && levelJ) || (b.j0 >= o.j1 && levelI) { lo = max(lo, o.key + 0.005) }
             else if (o.i0 >= b.i1 && levelJ) || (o.j0 >= b.j1 && levelI) { hi = min(hi, o.key - 0.005) }
         }
-        return min(lo, hi)
+        return (lo, hi)
     }
 
     /// Someone on foot at `p` stepping towards `next` waits when that step would take them into a van (its footprint

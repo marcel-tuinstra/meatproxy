@@ -46,6 +46,8 @@ public final class FloorScene: WorldScene {
         /// the plate's box round its tip (art units), and a helper's tie to its person: a dashed line and a faint ring (B3)
         var tagRect: CGRect = .zero
         var tie: SKShapeNode?, tieRing: SKShapeNode?
+        /// a plate moved off its person (to clear another) keeps pointing at them along a short line
+        var leader: SKShapeNode?
         var pos: CGPoint, spot: FloorArt.Spot, room: String
         var path: [CGPoint] = []
         /// tiles walked, for the step cycle; turns still to make on arrival (side, seconds)
@@ -211,34 +213,62 @@ public final class FloorScene: WorldScene {
             if g.maxY > free.maxY { g.origin.y = free.maxY - g.height }
             return g
         }
-        // how much of a plate at f would lie over plates already placed and over signs
-        func clash(_ f: CGRect) -> CGFloat {
+        // how much of a plate at f would lie over plates already placed and over signs; a tip on another plate points
+        // at that plate, not at its person (6 Dec: Review's tip sat on Yara's plate), so that counts as fully covered
+        func clash(_ f: CGRect, tip: CGPoint) -> CGFloat {
             var a: CGFloat = 0
             for r in placed + signs {
                 let x = r.intersection(f)
                 if !x.isNull, x.width > 0.2 * f.width, x.height > 2 * px { a += x.width * x.height }
             }
+            for r in placed where r.insetBy(dx: -2 * px, dy: -2 * px).contains(tip) { a += f.width * f.height }
             return a
         }
         for (p, t) in list {
             var f = t.frame
+            // where the tip hangs over the head, before any move
+            let home = CGPoint(x: f.minX + f.width * t.anchorPoint.x, y: f.minY + f.height * t.anchorPoint.y)
             if !p.walking {
-                // where it is, one step up, half a step to either side, or up and to a side: never further, since a plate
-                // far from its person reads as someone else's. The first clear place wins, else the least covered.
-                let w = f.width, h = f.height + 2 * px
+                // where it is, one step up, half a step to either side, or up and to a side; then a little further. A plate
+                // moved off its person points at them along a line, so it never reads as someone else's. The first clear
+                // place wins, else the least covered.
+                // A step up is the plate's own height, not its "!", cloud or ↩ above it (6 Dec: a sent-back plate went
+                // up twice its height, into the sky over the back wall).
+                let body = p.tagRect.height > 0 ? min(1, Self.plateBodyUnits / p.tagRect.height) : 1
+                let w = f.width, h = f.height * body + 2 * px
                 let moves: [CGPoint] = [.zero, CGPoint(x: 0, y: h), CGPoint(x: -0.6 * w, y: 0), CGPoint(x: 0.6 * w, y: 0),
-                                        CGPoint(x: -0.6 * w, y: h), CGPoint(x: 0.6 * w, y: h)]
+                                        CGPoint(x: -0.6 * w, y: h), CGPoint(x: 0.6 * w, y: h), CGPoint(x: -1.1 * w, y: 0), CGPoint(x: 1.1 * w, y: 0),
+                                        CGPoint(x: 0, y: -h), CGPoint(x: -0.6 * w, y: -h), CGPoint(x: 0.6 * w, y: -h)]
                 var best = f, least = CGFloat.infinity
                 for m in moves {
-                    let g = inside(f.offsetBy(dx: m.x, dy: m.y)), c = clash(g)
+                    let g = inside(f.offsetBy(dx: m.x, dy: m.y)), c = clash(g, tip: CGPoint(x: home.x + g.minX - f.minX, y: home.y + g.minY - f.minY))
                     if c < least - 1 { least = c; best = g }
                     if c == 0 { break }
                 }
                 f = best
                 t.position = CGPoint(x: f.minX + f.width * t.anchorPoint.x, y: f.minY + f.height * t.anchorPoint.y)
             }
+            lead(p, from: t.position, to: home)
             placed.append(f)
         }
+    }
+
+    /// A plain plate's height (its body and tip, art units): a step up for a plate that gives way.
+    static let plateBodyUnits: CGFloat = 24
+
+    /// A plate moved off its person points at them along a short dark line, tip to head: it never reads as the plate of
+    /// whatever it now hangs over (6 Dec: Explore's plate over the Lounge, Zia's on the bookshelf).
+    private func lead(_ p: Person, from tip: CGPoint, to home: CGPoint) {
+        guard let t = p.tag, hypot(tip.x - home.x, tip.y - home.y) > 3 * px else { p.leader?.removeFromParent(); p.leader = nil; return }
+        if p.leader == nil {
+            let l = SKShapeNode(); l.strokeColor = SKColor(red: 0.12, green: 0.09, blue: 0.17, alpha: 0.85); l.lineCap = .round
+            content.addChild(l); p.leader = l
+        }
+        let line = CGMutablePath(); line.move(to: tip); line.addLine(to: CGPoint(x: home.x, y: home.y - 3 * px))
+        p.leader?.path = line
+        p.leader?.lineWidth = 1.4 * px * plateScale / 2
+        p.leader?.zPosition = t.zPosition - 0.01
+        p.leader?.alpha = t.alpha
     }
 
     // MARK: a Dark Software Factory
@@ -375,11 +405,18 @@ public final class FloorScene: WorldScene {
         // a step of +i −j is three tiles to the right on screen at the same height)
         let offsets: [CGPoint] = [CGPoint(x: 1.5, y: -1.5), CGPoint(x: -1.5, y: 1.5), CGPoint(x: 2.0, y: -1.0), CGPoint(x: -1.0, y: 2.0),
                                   CGPoint(x: 2.5, y: -0.5), CGPoint(x: -0.5, y: 2.5), CGPoint(x: 1.6, y: -2.2), CGPoint(x: -2.2, y: 1.6),
-                                  CGPoint(x: 3.0, y: 0), CGPoint(x: 0, y: 3.0)]
+                                  CGPoint(x: 3.0, y: 0), CGPoint(x: 0, y: 3.0),
+                                  // straight to the side, on the left and then further right (6 Dec: at the front desk the
+                                  // right was full and the left behind the glass, and the second helper stood in front of the first)
+                                  CGPoint(x: -1.6, y: 0), CGPoint(x: -2.6, y: 0.4), CGPoint(x: 3.4, y: -1.6), CGPoint(x: 0, y: -1.6)]
         let base = CGPoint(x: spot.i, y: spot.j), k = Self.helperScale / 0.62, gap = 0.65 * k * 0.85
-        func ok(_ p: CGPoint) -> Bool {
-            guard let map = walkMap, let art else { return true }
-            guard map.free(p), taken.allSatisfy({ hypot($0.x - p.x, $0.y - p.y) >= gap }) else { return false }
+        // in the same room as their person (or out in the hall with them), never behind a partition from them (6 Dec:
+        // a finished helper of the front desk stood in the Pull Requests room, half behind its shelf)
+        let area = { (p: CGPoint) in self.art?.rooms.first { $0.rect.contains(p) }?.id }, home = area(base)
+        func room(_ p: CGPoint) -> Bool { walkMap?.free(p) != false && area(p) == home && taken.allSatisfy { hypot($0.x - p.x, $0.y - p.y) >= gap } }
+        func ok(_ p: CGPoint, people: Bool = true) -> Bool {
+            guard room(p) else { return false }
+            guard let art else { return true }
             // nothing drawn in front of the figure (its body above its feet; the feet may touch)
             let foot = project(p.x, p.y), z = depthKey(p.x, p.y, boxes: art.boxes)
             let body = CGRect(x: foot.x - 6 * k, y: foot.y - 26 * k, width: 12 * k, height: 21 * k)
@@ -388,17 +425,23 @@ public final class FloorScene: WorldScene {
                 let x = o.rect.intersection(body)
                 return o.key > z + 0.05 && !x.isNull && x.width * x.height > 0.12 * body.width * body.height
             }
-            // and not in front of or behind anyone else on screen
+            // and not in front of or behind anyone else on screen: their bodies never, their name plates (about 44 wide,
+            // 20 high) over each other only when nothing else is left (a plate can give way; a body cannot)
             let byPeople = taken.contains { q in
                 let f = project(q.x, q.y)
-                // their bodies, or their name plates (about 44 wide, 20 high) over each other
-                return (abs(f.x - foot.x) < 14 * k && abs(f.y - foot.y) < 30 * k) || (abs(f.x - foot.x) < 44 * plateScale && abs(f.y - foot.y) < 20 * plateScale)
+                return (abs(f.x - foot.x) < 14 * k && abs(f.y - foot.y) < 30 * k) || (people && abs(f.x - foot.x) < 44 * plateScale && abs(f.y - foot.y) < 20 * plateScale)
             }
             return hid.isEmpty && !byPeople
         }
         let list = offsets.dropFirst(finished ? 1 : 0).map { CGPoint(x: base.x + $0.x, y: base.y + $0.y) }
-        let pick = list.first(where: ok)
-            ?? list.first { p in walkMap?.free(p) != false && taken.allSatisfy { hypot($0.x - p.x, $0.y - p.y) >= gap } }
+        // the best: clear of everyone and in sight; then in sight; then at least on the floor in the same room
+        // and last: the spot in the room furthest on screen from everyone placed (never one body in front of another)
+        let placed = taken
+        let apart = { (p: CGPoint) -> CGFloat in
+            let a = project(p.x, p.y)
+            return placed.map { q in let b = project(q.x, q.y); return hypot((a.x - b.x) / 14, (a.y - b.y) / 30) }.min() ?? .infinity
+        }
+        let pick = list.first { ok($0) } ?? list.first { ok($0, people: false) } ?? list.filter(room).max { apart($0) < apart($1) }
             ?? CGPoint(x: base.x + 1.0, y: base.y + (spot.seat > 0 ? 0.1 : 0))
         taken.append(pick)
         return FloorArt.Spot(i: pick.x, j: pick.y, pose: "idle", dir: "down", seat: 0)
@@ -430,7 +473,7 @@ public final class FloorScene: WorldScene {
 
     private func remove(_ p: Person) {
         if hoverTarget == .person(p.id) { hoverTarget = nil }
-        [p.node, p.shadow, p.tag, p.emote, p.cloud, p.ring, p.hoverRing, p.hoverTag, p.hoverLift, p.tie, p.tieRing].forEach { $0?.removeFromParent() } }
+        [p.node, p.shadow, p.tag, p.emote, p.cloud, p.ring, p.hoverRing, p.hoverTag, p.hoverLift, p.tie, p.tieRing, p.leader].forEach { $0?.removeFromParent() } }
 
     /// A plate for everyone (B2, B6): the name, a quiet second line, the role's colour. Waiting: yellow with a pixel "!";
     /// stuck: red with a storm cloud; sent back: a small blue bubble; done or free: dimmed. Waiting and stuck also get a
@@ -635,8 +678,9 @@ public final class FloorScene: WorldScene {
         p.hoverRing?.position = scenePoint(ring)
         p.ring?.position = scenePoint(ring)
         // a seated person's rings lie on the floor under the table in front of them, not across its edge
-        p.ring?.zPosition = seat > 0 ? z - 0.15 : 3000
-        p.hoverRing?.zPosition = seat > 0 ? z - 0.14 : 2999.9
+        // (6 Dec: standing people's rings lay over their shoes at 3000; now always on the floor just under them)
+        p.ring?.zPosition = z - 0.15
+        p.hoverRing?.zPosition = z - 0.14
         if let e = p.emote {
             // above the head; when a room sign hangs there, beside the head instead (right, then left), clear of the name tag
             let w = e.size.width / px, h = e.size.height / px, above = head - (p.tag == nil ? 6 : 22) - 17.5
@@ -749,6 +793,9 @@ public final class FloorScene: WorldScene {
     func arrive() {
         cam.setScale(homeScale * 1.35); cam.position = homeCenter
         goHome(duration: 0.6)
+        // the plates come in once the camera is home: zooming, they keep their size on screen, so the room round them is
+        // smaller and they shuffle aside and back (6 Dec)
+        for p in people.values { for n in [p.tag, p.leader].compactMap({ $0 }) { n.alpha = 0; n.run(.sequence([.wait(forDuration: 0.6), .fadeIn(withDuration: 0.25)])) } }
     }
 
     // MARK: selection
