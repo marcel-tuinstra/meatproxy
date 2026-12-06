@@ -140,7 +140,9 @@ public final class HeartbeatRunner: @unchecked Sendable {
         one that fixes the problem and check the result. A fix the tool refuses, or anything beyond its actions, becomes a \
         yes/no question in decisions/ (the factory decision format): what is wrong, the evidence, and the exact action on yes; \
         put that action in action: (<server> <action> [args]) and the user's yes lets it run once, within a day (contract v4). \
-        A new release's image is pin-image <stack> <image@sha256:…> (with a rollback copy; pin-rollback undoes it).
+        A new release's image is pin-image <stack> <image@sha256:…> (with a rollback copy; pin-rollback undoes it). \
+        On every run, look at your open to-dos again: one the ops tool can now do (see --ops list) is no longer the user's \
+        work: withdraw it (status: withdrawn, say why under ## Why) and file a fix decision with action: instead.
         Mark each alert you looked at status: handled, with what you found and did under ## Agent. An alert with kind: request \
         is work a factory needs on shared infrastructure, sent by the user: do what the ops tool and the servers allow, and \
         put the rest to the user as a question or a to-do with exact steps. Meatproxy hands requests to you on its own; the user \

@@ -165,5 +165,8 @@ struct PinImageTests {
         #expect(settings.contains("Edit(/" + OpsGrants.defaultURL.path) && settings.contains("Write(/" + OpsGrants.defaultURL.path))
         #expect(!OpsGrants.defaultURL.path.hasPrefix(EngineRoom.folder.path))
         #expect(EngineRoom.readme.contains("action:") && EngineRoom.readme.contains("pin-image"))
+        // a to-do the tool can do now goes back from the user to the agent
+        let ops = HeartbeatRunner.opsPrompt(root: dir.path, reason: .runNow)
+        #expect(ops.contains("action:") && ops.contains("look at your open to-dos again"))
     }
 }
