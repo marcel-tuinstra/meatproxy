@@ -1,0 +1,125 @@
+import Foundation
+import Testing
+@testable import FactoryCollector
+@testable import FactoryCore
+
+/// A factory's to-do for DevOps goes to the Server room's agent on its own (contract v8): it no longer waits in Needs
+/// you for a Send to DevOps press. What still needs you says so in one plain line (`you:`). Fictional data only.
+struct DevOpsHandOffTests {
+    private let fm = FileManager.default
+
+    private func factory(_ decisions: [String: String]) throws -> (base: URL, root: URL, engine: URL) {
+        let base = fm.temporaryDirectory.appendingPathComponent("sf-handoff-\(UUID().uuidString)")
+        let root = base.appendingPathComponent("pebble"), engine = base.appendingPathComponent("engine-room")
+        try fm.createDirectory(at: root.appendingPathComponent("factory/decisions"), withIntermediateDirectories: true)
+        for (name, text) in decisions {
+            try text.write(to: root.appendingPathComponent("factory/decisions/\(name)"), atomically: true, encoding: .utf8)
+        }
+        return (base, root, engine)
+    }
+
+    private func todo(_ id: String, for whom: String? = "devops", status: String = "open") -> String {
+        """
+        ---
+        id: \(id)
+        title: Pin the new web image on web-02
+        kind: todo
+        \(whom.map { "for: \($0)" } ?? "")
+        status: \(status)
+        asked: 2026-12-06T08:10:00+01:00
+        answered: null
+        ---
+
+        ## Why
+        The approved release waits for the image to be pinned.
+
+        ## How
+        For the DevOps agent: render the compose file with the new digest and keep a rollback copy.
+
+        ## Answer
+        """
+    }
+
+    @Test func anOpenDevOpsToDoIsHandedOverOnItsOwn() throws {
+        let (base, root, engine) = try factory(["D-0030-pin.md": todo("D-0030")])
+        defer { try? fm.removeItem(at: base) }
+        let f = FactoryFinder.read(root: root.path)
+        let ids = EngineRoom.handOff([(name: "Pebble Puzzles", root: root.path, decisions: f.decisions)], at: engine)
+        #expect(ids == ["A-0001"])
+        let alert = try String(contentsOf: try #require(fm.contentsOfDirectory(at: engine.appendingPathComponent("alerts"), includingPropertiesForKeys: nil).first), encoding: .utf8)
+        #expect(alert.contains("kind: request") && alert.contains("subject: Pebble Puzzles"))
+        #expect(alert.contains("from: \(root.path)/factory/decisions/D-0030-pin.md"))
+        // it tells the agent to put what it needs from the user in one plain line
+        #expect(alert.contains("you:"))
+        // the to-do left Needs you, and says it was Meatproxy, not the user, that sent it
+        let after = try #require(FactoryFinder.read(root: root.path).decisions.first)
+        #expect(after.status == .yes)
+        #expect(after.answer.contains("A-0001") && after.answer.contains("not the user's answer"))
+    }
+
+    @Test func onlyOpenToDosForDevOpsGo() throws {
+        let (base, root, engine) = try factory([
+            "D-0001-mine.md": todo("D-0001", for: nil),              // a to-do for the user stays with the user
+            "D-0002-done.md": todo("D-0002", status: "yes"),         // already handled
+            "D-0003-gone.md": todo("D-0003", status: "withdrawn"),
+        ])
+        defer { try? fm.removeItem(at: base) }
+        let f = FactoryFinder.read(root: root.path)
+        #expect(EngineRoom.handOff([(name: "Pebble Puzzles", root: root.path, decisions: f.decisions)], at: engine).isEmpty)
+        #expect(EngineRoom.openAlerts(at: engine).isEmpty)
+        #expect(FactoryFinder.read(root: root.path).decisions.filter { $0.status == .open }.map(\.id) == ["D-0001"])
+    }
+
+    /// A request already filed for this to-do (the answer write failed, or two looks raced) is not filed twice.
+    @Test func aToDoIsNeverFiledTwice() throws {
+        let (base, root, engine) = try factory(["D-0030-pin.md": todo("D-0030")])
+        defer { try? fm.removeItem(at: base) }
+        let d = try #require(FactoryFinder.read(root: root.path).decisions.first)
+        let first = try EngineRoom.request(d, factory: "Pebble Puzzles", root: root.path, at: engine)
+        // the to-do as it was before the first send answered it
+        try todo("D-0030").write(to: root.appendingPathComponent("factory/decisions/D-0030-pin.md"), atomically: true, encoding: .utf8)
+        let again = try EngineRoom.request(d, factory: "Pebble Puzzles", root: root.path, at: engine)
+        #expect(again == first)
+        #expect(try fm.contentsOfDirectory(atPath: engine.appendingPathComponent("alerts").path).count == 1)
+    }
+
+    @Test func theYouLineIsRead() throws {
+        let text = """
+        ---
+        id: D-0008
+        title: Let DevOps pin the Sudoku image on web-02?
+        kind: fix
+        you: Approve: let DevOps pin the image on web-02
+        status: open
+        ---
+
+        ## Why
+        Needs a yes.
+        """
+        let d = try #require(FactoryText.decision(text, file: "decisions/D-0008-pin.md"))
+        #expect(d.you == "Approve: let DevOps pin the image on web-02")
+        #expect(FactoryContract.current >= FactoryContract.youLine)
+    }
+
+    /// The card leads with what the user does: their own line when there is one, else one from the kind.
+    @Test func everyToDoSaysWhatYouDo() {
+        var d = FactoryDecision(id: "D-0001", title: "Sign in to the store", kind: "todo")
+        #expect(d.yourStep(devopsOn: true) == "Do the steps below, then press Done.")
+        d.you = "Sign in to the store as the team account"
+        #expect(d.yourStep(devopsOn: true) == "Sign in to the store as the team account")
+        var ops = FactoryDecision(id: "D-0002", title: "Pin the image", kind: "todo")
+        ops.forWhom = "devops"
+        #expect(ops.yourStep(devopsOn: false) == "Switch on the DevOps agent so it can do this, or do the steps yourself.")
+        #expect(ops.yourStep(devopsOn: true) == "Send it to the DevOps agent: it does the steps.")
+        // a yes/no question is its own title: no line unless the agent wrote one
+        #expect(FactoryDecision(id: "D-0003", title: "Ship it?", kind: "ship").yourStep(devopsOn: true) == nil)
+    }
+
+    @Test func theAgentsAreToldAboutTheYouLine() {
+        #expect(EngineRoom.readme.contains("you:"))
+        let ceo = HeartbeatRunner.prompt(root: "/demo/pebble", name: "Pebble", reason: .runNow)
+        #expect(ceo.contains("you:") && ceo.contains("sends it there on its own"))
+        let ops = HeartbeatRunner.opsPrompt(root: "/demo/engine-room", reason: .runNow)
+        #expect(ops.contains("you:"))
+    }
+}

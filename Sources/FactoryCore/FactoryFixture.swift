@@ -183,6 +183,7 @@ extension Fixture {
             id: D-0010
             title: Allow the error tracker's read tools in this project's allowlist
             kind: todo
+            you: Add the error tracker's read tools to this project's allowlist, then press Done
             gate: always-ask
             status: open
             workstream: null
@@ -225,7 +226,7 @@ extension Fixture {
             ## Answer
 
             """),
-            ("factory/contract.yml", "contract: meatproxy-factory\nversion: 7\nsentry: demo-org/pebble-app\ntracker: pebble\n"),
+            ("factory/contract.yml", "contract: meatproxy-factory\nversion: 8\nsentry: demo-org/pebble-app\ntracker: pebble\n"),
             ("factory/mandate.yml", { var m = FactoryMandate(); m.set(level: .hybrid); m.quietHours = "22:00-07:00"; m.ownTeam = true; m.team = AgentTeam(["product": 1, "developer": 2, "tester": 1]); return m.yaml }()),
             // your ideas: one the CEO took (it became D-0007's sibling W-004), one still waiting
             ("factory/ideas/I-0001-colour-blind-pebbles.md", """

@@ -1263,8 +1263,16 @@ struct DecisionCard: View {
                     Text(t).font(.s13m).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            // what you do, first and in one line (contract v8), with its button where there is one
+            if d.status == .open, let step = d.yourStep(devopsOn: model.projectSettings.devops.enabled) {
+                YourStep(project: project, decision: d, line: step)
+            }
             if !d.why.isEmpty { Part(title: "Why") { Prose(text: d.why) } }
-            if !d.how.isEmpty { Part(title: "How") { Prose(text: d.how) } }
+            // steps written for the DevOps agent are its procedure, not yours: folded away
+            if !d.how.isEmpty {
+                if d.forDevOps { Fold(title: "Steps for the DevOps agent") { Prose(text: d.how) } }
+                else { Part(title: "How") { Prose(text: d.how) } }
+            }
             if !d.evidence.isEmpty { Part(title: "Evidence") { Evidence(text: d.evidence, root: project.factory?.root ?? project.root) } }
             if !d.change.isEmpty { Part(title: "Change") { ChangeBlock(target: d.target, change: d.change) } }
             if !d.onYes.isEmpty || !d.onNo.isEmpty {
@@ -1275,10 +1283,9 @@ struct DecisionCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
             if d.status == .open {
-                if d.isTodo && d.forDevOps { SendToDevOps(project: project, decision: d) }
-                // one yellow action per card: with Send to DevOps there, Done is a plain button
+                // one yellow action per card: with Send to DevOps up top, Done is a plain button
                 if d.isTodo { AnswerForm(project: project, decision: d, yesTitle: "Done", noTitle: "Not now",
-                                         yesPrimary: !(d.forDevOps && model.projectSettings.devops.enabled)) }
+                                         yesPrimary: !d.forDevOps) }
                 else { AnswerForm(project: project, decision: d) }
             } else { answered(d) }
         }
@@ -1313,6 +1320,51 @@ struct DecisionCard: View {
     }
 }
 
+/// The one plain line a card leads with (contract v8): exactly what you do now, and its button where there is one. A
+/// to-do for DevOps has Send to DevOps (Meatproxy also sends it on its own) or, with the agent off, the way to switch
+/// it on.
+private struct YourStep: View {
+    @EnvironmentObject private var model: AppModel
+    let project: Project
+    let decision: FactoryDecision
+    let line: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Eyebrow("What you do")
+            Text(line).font(.s15b).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+            if decision.isTodo && decision.forDevOps {
+                if model.projectSettings.devops.enabled { SendToDevOps(project: project, decision: decision) }
+                else {
+                    Button { model.settingsPage = "engine"; model.settingsOpen = true } label: { SpelLabel("Switch on DevOps", icon: "server", onYellow: true) }
+                        .buttonStyle(SpelButtonStyle(kind: .primary, wide: true))
+                }
+            }
+        }
+        .spelCard(flag: .signal)
+    }
+}
+
+/// A part that starts folded: its title with a chevron, the content on a click.
+private struct Fold<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+    @State private var open = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { withAnimation(.easeOut(duration: 0.15)) { open.toggle() } } label: {
+                HStack(spacing: 6) {
+                    PixelIcon(open ? "chevd" : "chev", color: .muted, size: 9)
+                    Text(title).font(.s13m).foregroundStyle(Color.muted)
+                }.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title).accessibilityValue(open ? "shown" : "hidden")
+            if open { content }
+        }
+    }
+}
+
 /// A to-do for DevOps (D86): one button that sends it to the Server room's agent, on the runtime set there; below it,
 /// Done and Not now stay for when you handle it yourself.
 private struct SendToDevOps: View {
@@ -1326,7 +1378,7 @@ private struct SendToDevOps: View {
         VStack(alignment: .leading, spacing: 8) {
             Button { send() } label: { SpelLabel(sending ? "Sending…" : "Send to DevOps", icon: "server", onYellow: true) }
                 .buttonStyle(SpelButtonStyle(kind: .primary, wide: true)).disabled(!on || sending)
-            Text(on ? "The Server room's DevOps agent (\(runtime)) takes it on, within what each server allows, and asks you about the rest."
+            Text(on ? "Meatproxy sends it on its own as well. The Server room's DevOps agent (\(runtime)) does it within what each server allows, and asks you about the rest."
                     : "Switch on the DevOps agent in Settings › Server room to send it there.")
                 .font(.s13).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             if let failure { Text(failure).font(.s13m).foregroundStyle(Color.stuck).fixedSize(horizontal: false, vertical: true) }

@@ -23,6 +23,7 @@ feature on only when the factory declares a version that has it.
 | 5 | 2026-11-24 | To-dos (`kind: todo`, with `## How`) for what only you can do, and decisions you start yourself (`from: you`): your release of finished work. Everything the CEO needs from you is an open decision; the briefing never asks in prose alone (D81). |
 | 6 | 2026-11-24 | To-dos for the Server room's DevOps agent (`for: devops`): work on shared infrastructure goes there through Meatproxy, never to a named agent or tool (D86). |
 | 7 | 2026-12-04 | Screenshots on a workstream: `screenshots:` in its front matter, files under `factory/` that Meatproxy shows as thumbnails in the opened workstream and counts on its Work tab row. The CEO writes the list; Meatproxy only reads. |
+| 8 | 2026-12-06 | `you:` on a decision: one plain line with exactly what you do, which Meatproxy shows first. A to-do for DevOps goes to the Server room on its own when the DevOps agent is on; it no longer waits for Send to DevOps. |
 
 A factory without `contract.yml` is treated as version 1. A factory that declares a newer
 version than this Meatproxy knows is still read with what this version knows, and the app
@@ -111,6 +112,7 @@ workstream: W-002     # optional
 workstreams: [W-002]  # optional (v5): every workstream it is about
 from: null            # v5: you, for one you started in Meatproxy
 for: null             # v6: devops, for a to-do the Server room's DevOps agent can take on
+you: Release W-002 to production   # v8: one plain line, exactly what you do; shown first
 replaces: null        # the decision this one replaces after a "no"
 asked: 2026-11-16T07:05:00+01:00
 answered: null        # set when status leaves open
@@ -147,10 +149,15 @@ A line in the briefing alone is never a way to ask (D81).
 
 - **Work on shared infrastructure** (v6): CI runners, servers, the devops repository are never the CEO's own.
   It files a to-do with `for: devops`, with `## Why` and `## How` written for the DevOps agent, and names no
-  agent or tool. Meatproxy shows **Send to DevOps**: that files the to-do as a request (`kind: request`) in the
-  Server room's `alerts/`, answers the to-do (`status: yes`, the request's id under `## Answer`) and wakes the
-  DevOps agent on the runtime set in Settings › Server room. **Done** and **Not now** stay for when you do it
-  yourself.
+  agent or tool. While the DevOps agent is on, Meatproxy sends it there on its own (v8): it files the to-do as a
+  request (`kind: request`) in the Server room's `alerts/`, answers the to-do (`status: yes`, the request's id
+  under `## Answer`, saying Meatproxy sent it, not you) and wakes the DevOps agent on the runtime set in
+  Settings › Server room. A to-do is filed once (a request with the same `from:` is reused). **Send to DevOps**
+  does the same by hand; with the agent off the card offers **Switch on DevOps**, and **Done** and **Not now**
+  stay for when you do it yourself. The steps for the agent are folded away on the card.
+- **What you do** (v8): every decision may carry `you:`, one plain sentence with exactly what you do
+  ("Approve: let DevOps pin the image on web-02", "Run this one command: …"). Meatproxy shows it first, above
+  Why. Without one, a to-do says "Do the steps below, then press Done." and a yes/no question is its own title.
 
 The briefing's `## Needs you` lists only the open decisions, by id. Meatproxy's heartbeat
 prompt carries these rules to every factory and asks a CEO on an older version to raise
