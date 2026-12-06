@@ -190,21 +190,22 @@
     if (sub) g += `<text x="0" y="${ty + s + ss + 3.8}" text-anchor="middle" font-family="${SUB_FONT}" font-weight="600" font-size="${ss}" fill="${sub2}">${sub}</text>`;
     g += `<path d="M-2.4,${ty + th} L0,-.2 L2.4,${ty + th}" fill="${bg}" stroke="${edge}" stroke-width="1.2" stroke-linejoin="round"/><rect x="-2.2" y="${ty + th - 1.2}" width="4.4" height="1.6" fill="${bg}"/>`;
     if (badge) { const bx = tw / 2 - 1, by = ty + 1; g += `<path d="M${bx},${by - 3.2} l3.2,3.2 l-3.2,3.2 l-3.2,-3.2z" fill="${badge}" stroke="#f3ebdd" stroke-width=".7"/>`; }
-    let top = ty;
-    if (wait || stuck) { // crisp pixel art straight above the plate: a quest "!" or a storm cloud with its bolt
-      const px = wait ? 1.6 : 2.0, art = wait ? ["..yyyy..", ".yykkyy.", "yyykkyyy", "yyykkyyy", "yyykkyyy", "yyyyyyyy", ".yykkyy.", "..yyyy.."] : ["....gggg.....", "..ggGGGGgg...", ".gGGGGGGGGgg.", "gGGGGGGGGGGGg", "gGGGGGGGGGGGg", ".ggggggggggg.", "....kbbk.....", "...kbbk......", "..kbbbbk.....", "...kkbbk.....", "....kbk......", ".....k......."];
+    let top = ty, left = -tw / 2 - 5;
+    if (wait || stuck) { // crisp pixel art: a quest "!" straight above the plate, a storm cloud with its bolt at its left end
+      // (6 Dec: stacked on top, the cloud rose out of its room into the next and read as someone else's)
+      const px = wait ? 1.6 : 1.4, art = wait ? ["..yyyy..", ".yykkyy.", "yyykkyyy", "yyykkyyy", "yyykkyyy", "yyyyyyyy", ".yykkyy.", "..yyyy.."] : ["....gggg.....", "..ggGGGGgg...", ".gGGGGGGGGgg.", "gGGGGGGGGGGGg", "gGGGGGGGGGGGg", ".ggggggggggg.", "....kbbk.....", "...kbbk......", "..kbbbbk.....", "...kkbbk.....", "....kbk......", ".....k......."];
       // the bolt is pale with a dark rim: yellow only ever means "waits for you"
       const C = {y: "#FFD83D", k: "#2a1a2e", g: "#3a3a4e", G: "#9a9ab4", b: "#FFF1D6"};
-      const w0 = art[0].length * px, h0 = art.length * px, oy = ty - 2;
-      art.forEach((row, ri) => [...row].forEach((ch, ci) => { if (C[ch]) g += `<rect x="${(-w0 / 2 + ci * px).toFixed(2)}" y="${(oy - h0 + ri * px).toFixed(2)}" width="${px + .05}" height="${px + .05}" fill="${C[ch]}"/>`; }));
-      top = oy - h0;
+      const w0 = art[0].length * px, h0 = art.length * px, ox = wait ? -w0 / 2 : -tw / 2 - w0 - 1.5, oy = wait ? ty - 2 - h0 : ty + (th - h0) / 2;
+      art.forEach((row, ri) => [...row].forEach((ch, ci) => { if (C[ch]) g += `<rect x="${(ox + ci * px).toFixed(2)}" y="${(oy + ri * px).toFixed(2)}" width="${px + .05}" height="${px + .05}" fill="${C[ch]}"/>`; }));
+      if (wait) top = oy; else left = Math.min(left, ox - 2);
     }
     if (back) { // a small neutral "sent back" bubble with a white ↩ above the plate: quiet, and never blue (blue is working)
       const bw = 12, bh = 9.5, bx = -bw / 2, by = ty - bh - 3.5;
       g += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="2" fill="#333333" stroke="#5c5c5c" stroke-width=".8"/><path d="M-1,${by + bh} l1,2.6 l1,-2.6z" fill="#333333"/><path d="M3,${by + 3} v2.6 h-5.6 M-2.6,${by + 5.6} l1.7,-1.7 M-2.6,${by + 5.6} l1.7,1.7" stroke="#fff" stroke-width="1.1" fill="none"/>`;
       top = by;
     }
-    return raster(g, "", [-tw / 2 - 5, top - 2, tw / 2 + 5, 1.5], R);
+    return raster(g, "", [left, top - 2, tw / 2 + 5, 1.5], R);
   }
 
   /* one calm board on the Planning wall (B1, B5): a dark header, five columns, a card per workstream in its column.

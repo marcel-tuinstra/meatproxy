@@ -293,12 +293,13 @@ public final class CampusScene: WorldScene {
 
     private func placeCars() {
         guard let art else { return }
-        for c in traffic.cars {
+        let keys = Traffic.keys(traffic.cars, boxes: art.boxes)
+        for (c, key) in zip(traffic.cars, keys) {
             guard let n = carNodes[c.id] else { continue }
             let sh = c.shift, jolt = poked(c.id).map { CampusPlay.hop($0, height: 2 * px, length: 0.12) } ?? 0
             n.node.position = CGPoint(x: n.base.x + sh.x * px, y: n.base.y - sh.y * px + jolt)
             n.node.alpha = c.alpha
-            n.node.zPosition = Traffic.key(c, boxes: art.boxes) * 10
+            n.node.zPosition = key * 10
         }
     }
 
@@ -384,7 +385,8 @@ public final class CampusScene: WorldScene {
                 // 0.7 of a tile: 11 art units across, 5.6 down the screen
                 face(a.node, flipped: back, at: CGPoint(x: a.base.x + dx * out * 11 * u, y: a.base.y - out * 5.6 * u + hop))
             case "climber":
-                // up its trunk in short spurts, a look round, and down again head first; clicked, a scurry
+                // up its trunk in short spurts, a look round, and down again head first; clicked, a scurry (6 Dec: half as high
+                // as it was, so it stays on the bare trunk under the crown, never in front of the leaves)
                 let period = 11.0, k = x.truncatingRemainder(dividingBy: period)
                 var up: CGFloat = 0
                 switch k {
@@ -395,7 +397,7 @@ public final class CampusScene: WorldScene {
                 }
                 var wiggle = (k < 1.6 || (k >= 5 && k < 5.8)) ? CGFloat(sin(k * 30)) * 0.5 * u : 0
                 if let g = poked(a.node.name), g < 0.8 { wiggle = CGFloat(sin(g * 60)) * 1.2 * u }
-                a.node.position = CGPoint(x: a.base.x + wiggle, y: a.base.y + up * 9 * u + (poked(a.node.name).map { CampusPlay.hop($0, height: 3 * u) } ?? 0))
+                a.node.position = CGPoint(x: a.base.x + wiggle, y: a.base.y + up * 4.5 * u + (poked(a.node.name).map { CampusPlay.hop($0, height: 3 * u) } ?? 0))
             case "islet":
                 // the little islands float: a slow bob, each in its own time; clicked, a dip that settles
                 let dip = poked(a.node.name).map { CampusPlay.bob($0, depth: 7 * u) } ?? 0

@@ -83,6 +83,25 @@ struct TrafficTests {
         #expect(k < truck.key)
     }
 
+    /// 6 Dec (Henk): at the junction one van's nose went under another's. Each van was sorted against the art only,
+    /// never against the other vans: one waiting past a big building behind it took that building's key and was drawn
+    /// over the van crossing in front of it.
+    @Test func aVanInFrontOfAnotherIsDrawnInFrontOfIt() {
+        let building = Box(i0: 24, j0: 15, i1: 29, j1: 19.5, key: 80)
+        let waiting = alongI(at: 28), crossing = alongJ(at: 22)      // i 26.4–29.6 | i 30.22–31.78, j 20.7–23.3
+        #expect(Traffic.key(waiting, boxes: [building]) > Traffic.key(crossing, boxes: [building]))   // each on its own: wrong
+        let k = Traffic.keys([waiting, crossing], boxes: [building])
+        #expect(k[1] > k[0])
+        #expect(k[0] > building.key)
+        // a lamp in front of the crossing one keeps it under the lamp: then the waiting one goes under it instead
+        let lamp = Box(i0: 32.2, j0: 21, i1: 32.5, j1: 21.3, key: 81)
+        let l = Traffic.keys([waiting, crossing], boxes: [building, lamp])
+        #expect(l[1] > l[0] && l[1] < lamp.key)
+        // two already in the right order keep their own keys
+        let far = alongJ(at: 14)
+        #expect(Traffic.keys([waiting, far], boxes: []) == [Traffic.key(waiting, boxes: []), Traffic.key(far, boxes: [])])
+    }
+
     @Test func someoneOnFootWaitsForAVanAndNeverWalksIntoIt() {
         let t = Traffic([alongI(at: 20)])                     // the van spans i 18.4–21.6, j 21.22–22.78
         // at the kerb, about to step into its side: wait

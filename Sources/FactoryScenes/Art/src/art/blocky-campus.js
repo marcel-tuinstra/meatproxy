@@ -175,7 +175,7 @@
     footprints.fountain = [ci - 3, cj - 3, ci + 3, cj + 3];
     for (const [a, b] of [[37.4, 28.2], [46.6, 28.2], [37.4, 37.6], [46.6, 37.6]]) obj(w => Pr.bed(w, a - .8, b - .8, a + .8, b + .8, zp, ["#ff6a8a", "#ffd04a", "#b07cf0"], "#b9a88e", a + b));
     for (const [a, b] of [[37, 33.4], [47, 31.6]]) { obj(w => Pr.bench(w, a, b, zp, {face: "SE", len: 2})); seats(a, b, zp, "SE", 2); }
-    for (const [a, b, u] of [[38.2, 30.2, "#e0473a"], [44.4, 37.8, "#3f6fd8"], [46, 29.6, "#3fae6a"]]) { obj(w => Pr.cafeTable(w, a, b, zp, {umbrella: u, stools: [[a - .75, b], [a, b + .75]]})); if (a === 46) spot("mug", a + 1.35, b, zp, "NW"); }   // (the red one has the fountain there, the blue one a bed)
+    for (const [a, b, u] of [[38.2, 30.2, "#e0473a"], [44.4, 37.8, null], [46, 29.6, "#3fae6a"]]) { obj(w => Pr.cafeTable(w, a, b, zp, {umbrella: u, stools: [[a - .75, b], [a, b + .75]]})); if (a === 46) spot("mug", a + 1.35, b, zp, "NW"); }   // (the red one has the fountain there, the blue one a bed; 6 Dec: the blue one stands in the plaza's busiest walk, and its parasol swallowed everyone passing behind it, a pigeon on the rim too, so it has none)
     stringLights(W, obj, [[36.4, 27.4], [47.6, 27.4], [47.6, 38.4], [36.4, 38.4]], zp, NIGHT);
     // bikes at a rack on the plaza's edge
     for (const [k, c] of [[0, "#e0473a"], [1, "#3f6fd8"], [2, "#3fae6a"]]) obj(w => { Pr.bike(w, 36.6, 29.4 + k * 1.4, zp, {col: c, face: "SE"}); w.box(36.4, 29.4 + k * 1.4 - .03, zp, 36.48, 29.4 + k * 1.4 + .03, zp + 9, "#9aa3b4"); w.box(36.4, 29.4 + k * 1.4 - .03, zp + 8.2, 37.1, 29.4 + k * 1.4 + .03, zp + 9, "#9aa3b4"); });
@@ -285,7 +285,7 @@
     // or another duck: the largest round that stays on water with room to spare, and clear of the others' rounds
     const ducks = swimRounds([[15.2, 38.1, "duck:SW:island"], ...duckSpots.map(([a, b, o], k) => [a, b, "duck:" + (o.dir || "SW") + ":" + k])],
       waterT, [[14, 35, 16.4, 37], [16.2, 34.9, 21.8, 36.6], [9, 33.6, 9.8, 34.4], [19.2, 38.2, 20, 39], [10.6, 39, 11.4, 39.8]]);
-    const grove = [["cherry", 4.6, 30.4, 1], ["cherry", 6.4, 33.4, .9], ["maple", 4.2, 37.6, 1], ["maple", 7.2, 42.6, .95], ["apple", 11, 44.4, .9], ["apple", 14, 45.2, .85], ["poplar", 25.4, 46.2, 1], ["poplar", 24.2, 43.4, 1], ["cherry", 25.4, 39.2, .9], ["oak", 24.8, 35.6, 1], ["birch", 21.4, 30.4, .85], ["pine", 4, 26.6, .9],
+    const grove = [["cherry", 4.6, 30.4, 1], ["cherry", 6.4, 33.4, .9], ["maple", 4.2, 37.6, 1], ["maple", 7.2, 42.6, .95], ["apple", 11, 44.4, .9], ["apple", 14, 45.2, .85], ["poplar", 25.4, 46.2, 1], ["poplar", 24.2, 43.4, 1], ["cherry", 25.4, 39.2, .9], ["oak", 24.8, 35.6, 1], ["birch", 21.4, 30.4, 1], ["pine", 4, 26.6, .9],
       ["pine", 5.6, 8.4, 1], ["pine", 4.2, 12.2, .9], ["maple", 6.8, 15.6, .9], ["oak", 21.4, 8.6, 1], ["cherry", 23.6, 12.4, .85], ["apple", 21.8, 15.2, .8], ["birch", 37.2, 4.6, .8], ["maple", 47, 15.6, .8],
       ["oak", 53, 17.8, .9], ["cherry", 56.6, 16.6, .85], ["poplar", 60.4, 26, 1], ["maple", 54.6, 42.4, .9], ["cherry", 50.6, 44, .85], ["oak", 43.6, 44.4, .9], ["apple", 40, 44.2, .8], ["poplar", 46, 42.2, 1], ["pine", 26.4, 2.6, .8], ["pine", 9.2, 21, .9]];
     for (const [k2, a, b, s] of grove) if (on(a, b, ["grass"])) obj(w => Pr.tree(w, k2, a, b, h(a, b), s));
@@ -305,7 +305,8 @@
     // (6 Dec: clear of the forecourt and street lamps, which stood across their middle from in front)
     npc("researcher", 2, "read", "SE", 12.4, 17.6, h(12, 17));
     npc("lead", 3, "mug", "SW", 42, 16.4, h(42, 16));
-    const squirrels = [[4.6, 30.56, 9, {on: "trunkF"}], [24.82, 35.6, 8, {on: "trunkR"}], [13.4, 43.2, 1.15, {dir: "SW"}], [21.2, 9.6, 1, {dir: "SE"}], [7.8, 46.6, 1, {dir: "SW"}]];
+    // (6 Dec: the first climber moved from the cherry by the hedge, whose trunk its own blossom and the next cherry hide, to the birch: a white trunk, bare up to the crown)
+    const squirrels = [[21.4, 30.52, 6, {on: "trunkF"}], [24.82, 35.6, 8, {on: "trunkR"}], [13.4, 43.2, 1.15, {dir: "SW"}], [21.2, 9.6, 1, {dir: "SE"}], [7.8, 46.6, 1, {dir: "SW"}]];
     // where a squirrel on the ground darts (the app: 0.7 tile the way it faces, and back): people walk round it
     for (const [a, b, , o] of squirrels) if (!o.on) critters.push(o.dir === "SE" ? [a - .2, b - .2, a + .95, b + .2] : [a - .2, b - .2, a + .2, b + .95]);
     for (const [k, [a, b, z, o]] of squirrels.entries()) obj(w => Pr.squirrel(w, a, b, z + (z > 2 ? h(a, b) - 1 : 0), o), {id: (o.on ? "squirrel:trunk:" : "squirrel:" + (o.dir || "SW") + ":") + k});
