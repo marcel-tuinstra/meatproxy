@@ -254,6 +254,9 @@ public struct FactoryDecision: Identifiable, Sendable, Hashable {
     public var forWhom: String?
     /// what the user does, in one plain line (`you:`, v8): "Approve: let DevOps pin the image on web-02"
     public var you: String?
+    /// a Server room fix the ops tool refuses (`action:`, engine room v4): `<server> <action> [args]`, which your yes
+    /// lets run exactly once
+    public var opsAction: String?
     /// every workstream it is about (`workstreams: [W-002, W-003]`, v5); at least `workstream` when that is set
     public var workstreams: [String]
     /// the file's path relative to the project folder, "factory/decisions/D-0001-….md"
@@ -285,6 +288,7 @@ public struct FactoryDecision: Identifiable, Sendable, Hashable {
     /// else, for a to-do, one from who it is for. A yes/no question without one is its own title: nil.
     public func yourStep(devopsOn: Bool) -> String? {
         if let you, !you.isEmpty { return you }
+        if let a = opsAction, let server = a.split(separator: " ").first { return "Approve: let DevOps run this once on \(server)." }
         guard isTodo else { return nil }
         if forDevOps {
             return devopsOn ? "Send it to the DevOps agent: it does the steps."
@@ -561,7 +565,7 @@ public enum FactoryText {
                                answered: date(fm["answered"]), why: s["why"] ?? "", evidence: s["evidence"] ?? "",
                                onYes: s["on yes"] ?? "", onNo: s["on no"] ?? "", answer: s["answer"] ?? "", how: s["how"] ?? "",
                                from: optional(fm["from"]), workstreams: list(fm["workstreams"]), file: file)
-            .with { $0.forWhom = optional(fm["for"]); $0.you = optional(fm["you"]); $0.target = optional(fm["target"]); $0.change = s["change"] ?? "" }
+            .with { $0.forWhom = optional(fm["for"]); $0.you = optional(fm["you"]); $0.opsAction = optional(fm["action"]); $0.target = optional(fm["target"]); $0.change = s["change"] ?? "" }
     }
 
     public static func idea(_ text: String, file: String) -> FactoryIdea? {

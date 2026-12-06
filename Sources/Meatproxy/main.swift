@@ -46,7 +46,7 @@ if let k = CommandLine.arguments.firstIndex(of: "--ops") {
     guard args.count >= 2, let server = servers.first(where: { $0.name == args[0] }) else {
         print("refused: unknown server \(args.first ?? ""); see --ops list"); exit(2)
     }
-    let (code, out) = OpsTool.run(server: server, action: args[1], arg: args.count > 2 ? args[2] : nil)
+    let (code, out) = OpsTool.run(server: server, action: args[1], args: Array(args.dropFirst(2)))
     print(out)
     exit(code)
 }
