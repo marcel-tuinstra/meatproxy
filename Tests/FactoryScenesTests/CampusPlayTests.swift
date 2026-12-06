@@ -116,3 +116,14 @@ struct CampusPlayTests {
         #expect(Set((0..<60).map { SoundClips.variant(.honk, seed: UInt64($0)) }).count == 4)
     }
 }
+
+/// The sky's draw order (6 Dec): a bird is sorted by the tile under it at its height, so a tower in front hides it.
+struct SkyDepthTests {
+    @Test func theTileUnderAPointInTheSkyIsWhereItProjectsFrom() {
+        for (i, j, z) in [(28.0, 22.0, 150.0), (3.0, 40.0, 90.0), (-5.0, 12.5, 0.0)] as [(CGFloat, CGFloat, CGFloat)] {
+            let p = CGPoint(x: (i - j) * 16, y: (i + j) * 8 - z * 1.08)
+            let u = CampusPlay.underSky(p, z: z)
+            #expect(abs(u.i - i) < 0.001 && abs(u.j - j) < 0.001)
+        }
+    }
+}

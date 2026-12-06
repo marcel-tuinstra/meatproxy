@@ -112,7 +112,8 @@
     const spot = (act, i, j, z, view, ai = i, aj = j) => { if (!spots.some(s => Math.hypot(s.i - i, s.j - j) < .3)) spots.push({act, i, j, z, view, ai, aj}); };
     // the two seats of a bench (Pr.bench): along i it faces +j (SW), along j it faces +i (SE); you sit down from its front
     const seats = (a, b, z, face, L) => {
-      const d = L / 4 + .02;
+      // two sitters side by side, both on the bench: not a third into each other, nor off its ends (6 Dec)
+      const d = L * .28;
       for (const s of [-d, d]) face === "SW" ? spot("sit", a + s, b, z + 3.2, "SW", a + s, b + .7) : spot("sit", a - .05, b + s, z + 3.2, "SE", a + .7, b + s);
     };
     // a prop only where the ground suits it (never on a road, in the pond or off the island)
@@ -213,7 +214,7 @@
     const perch = (k, o) => { const t = lampTops[k % lampTops.length]; if (t) obj(w => Pr.bird(w, ...t.top, o), {id: "bird:perch:" + k + (o.dir === "SE" ? ":SE" : "")}); };
     perch(2, {kind: "pigeon"}); perch(5, {kind: "robin", dir: "SE"}); perch(9, {kind: "sparrow"});
     obj(w => { Pr.shelter(w, 22, 26.2, 1.6, {band: "#FFD83D"}); }); for (const a of [21.6, 22.5]) spot("sit", a, 26, 1.6 + 3.6, "SW", a, 27.05); npc("marketing", 7, "sit", "SW", 21.6, 26, 1.6 + 3.6);
-    obj(w => Pr.streetSign(w, 27.4, 18.8, 1, "Quest St", {font: GAME, bg: "#2f5a8a"})); obj(w => Pr.streetSign(w, 36.5, 27.6, zp, "Pixel Ave", {font: GAME, bg: "#2f5a8a", face: "SE"}));
+    obj(w => Pr.streetSign(w, 27.4, 18.8, 1, "Quest St", {font: GAME, bg: "#2f5a8a"})); obj(w => Pr.streetSign(w, 35.4, 27.6, zp, "Pixel Ave", {font: GAME, bg: "#2f5a8a", face: "SE"}));   // (a tile off the string lights' corner post: both reach as high)
     for (const [a, b] of [[26.6, 20.86], [37.4, 25.14], [29.4, 16.6], [34.6, 27.4]]) obj(w => Pr.bollard(w, a, b, 1.6, "#3a3550"));
     obj(w => Pr.hydrant(w, 23.4, 20.88, 1.6)); obj(w => Pr.postBox(w, 46.4, 20.4, 1.6)); obj(w => Pr.bin(w, 20, 19.12, 1.6, "#3a6a4a")); obj(w => Pr.bin(w, 34.4, 38, 1.6, "#3a6a4a"));
     // the vans drive (the app): each along its road, the way it faces, from one turning circle to the other. Along i in
@@ -283,7 +284,7 @@
     // how far each duck may paddle round its spot (tiles), so it never touches the bank, the islet, the bridge, the reeds
     // or another duck: the largest round that stays on water with room to spare, and clear of the others' rounds
     const ducks = swimRounds([[15.2, 38.1, "duck:SW:island"], ...duckSpots.map(([a, b, o], k) => [a, b, "duck:" + (o.dir || "SW") + ":" + k])],
-      waterT, [[14, 35, 16.4, 37], [16.2, 35.6, 21.8, 36.6], [9, 33.6, 9.8, 34.4], [19.2, 38.2, 20, 39], [10.6, 39, 11.4, 39.8]]);
+      waterT, [[14, 35, 16.4, 37], [16.2, 34.9, 21.8, 36.6], [9, 33.6, 9.8, 34.4], [19.2, 38.2, 20, 39], [10.6, 39, 11.4, 39.8]]);
     const grove = [["cherry", 4.6, 30.4, 1], ["cherry", 6.4, 33.4, .9], ["maple", 4.2, 37.6, 1], ["maple", 7.2, 42.6, .95], ["apple", 11, 44.4, .9], ["apple", 14, 45.2, .85], ["poplar", 25.4, 46.2, 1], ["poplar", 24.2, 43.4, 1], ["cherry", 25.4, 39.2, .9], ["oak", 24.8, 35.6, 1], ["birch", 21.4, 30.4, .85], ["pine", 4, 26.6, .9],
       ["pine", 5.6, 8.4, 1], ["pine", 4.2, 12.2, .9], ["maple", 6.8, 15.6, .9], ["oak", 21.4, 8.6, 1], ["cherry", 23.6, 12.4, .85], ["apple", 21.8, 15.2, .8], ["birch", 37.2, 4.6, .8], ["maple", 47, 15.6, .8],
       ["oak", 53, 17.8, .9], ["cherry", 56.6, 16.6, .85], ["poplar", 60.4, 26, 1], ["maple", 54.6, 42.4, .9], ["cherry", 50.6, 44, .85], ["oak", 43.6, 44.4, .9], ["apple", 40, 44.2, .8], ["poplar", 46, 42.2, 1], ["pine", 26.4, 2.6, .8], ["pine", 9.2, 21, .9]];
@@ -301,8 +302,9 @@
     npc("dev", 8, "sit", "SW", 14.6, 30.6, h(14, 30) + 3.2);
     npc("lead", 2, "point", "NW", 18.6, 41.6, h(18, 41));
     npc("marketing", 5, "wave", "SW", 10.2, 28.6, h(10, 28), "happy");
-    npc("researcher", 2, "read", "SE", 13.4, 15.2, h(13, 15));
-    npc("lead", 3, "mug", "SW", 43, 16.4, h(43, 16));
+    // (6 Dec: clear of the forecourt and street lamps, which stood across their middle from in front)
+    npc("researcher", 2, "read", "SE", 12.4, 17.6, h(12, 17));
+    npc("lead", 3, "mug", "SW", 42, 16.4, h(42, 16));
     const squirrels = [[4.6, 30.56, 9, {on: "trunkF"}], [24.82, 35.6, 8, {on: "trunkR"}], [13.4, 43.2, 1.15, {dir: "SW"}], [21.2, 9.6, 1, {dir: "SE"}], [7.8, 46.6, 1, {dir: "SW"}]];
     // where a squirrel on the ground darts (the app: 0.7 tile the way it faces, and back): people walk round it
     for (const [a, b, , o] of squirrels) if (!o.on) critters.push(o.dir === "SE" ? [a - .2, b - .2, a + .95, b + .2] : [a - .2, b - .2, a + .2, b + .95]);
@@ -314,7 +316,7 @@
     obj(w => { Pr.fence(w, 30.4, 49.4, 33.6, 49.4, 2.4, "#3a3550", 10); w.box(32.4, 48.2, 2.4, 32.6, 48.4, 14, "#3a3550"); w.box(32.2, 48.1, 14, 32.9, 48.5, 18, "#3f6fd8"); });
 
     /* ---------- around the island: islets, clouds, a balloon (A4) ---------- */
-    const far = [];   // [ops, layer (-1 behind the island, 1 in front of its underside), alpha]
+    const far = [];   // [ops, layer (-1 behind the island, 1 in front of its underside), alpha, id]
     const isl1 = G.islet(-12, 8, 50, 3.4, th, w => { Pr.tree(w, "cherry", -12, 8, 50, .8); Pr.tree(w, "pine", -13.6, 9.4, 50, .7); });
     const isl2 = G.islet(40, -16, 110, 2.8, th, w => { Pr.tree(w, "maple", 40, -16, 110, .8); Pr.squirrel(w, 40.9, -15.4, 110, {dir: "SW"}); });
     const isl3 = G.islet(74, 46, -110, 2.6, th, w => { Pr.tree(w, "apple", 74, 46, -110, .7); Pr.rock(w, 73, 47, -110, 1); });
@@ -323,8 +325,11 @@
     for (const [a, b, z, s, op, sd, layer] of [[24, -18, 60, 1.8, .42, 2, -1], [-18, 30, -140, 2.2, .44, 3, -1], [12, 62, -320, 2.2, .45, 4, 1], [70, 44, -340, 2.6, .42, 5, 1], [60, 50, -210, 1.6, .5, 7, 1]]) {
       const c = Pr.cloud(W, a, b, z, s, cloudCol, op, sd); far.push([c.ops, layer, c.op]);
     }
-    const BAL = [84, 46, 230];
-    far.push([balloon(...BAL, NIGHT, W), 1, 1, "balloon"]);
+    // the balloon floats in the open sky behind the island's NW edge (6 Dec: beside its SE edge, it drifted onto the grass
+    // and the cliff, and the island's props were drawn over it): its basket stays above the edge even at the bottom of its
+    // bob, so nothing on the island ever covers it, and it rises away from the island when you fire its burner
+    const BAL = [-10, 25, 10];
+    far.push([balloon(...BAL, NIGHT, W), -1, 1, "balloon"]);
 
     /* ---------- depth: each object's key, so the app sorts them with its walkers ---------- */
     // the topological order of the objects; a key is at least the sum of its front corner (i1 + j1, as the walkers'), and
@@ -579,17 +584,18 @@
 
   /* string lights over the plaza on four posts */
   function stringLights(W, obj, posts, zp, NIGHT) {
-    for (const [a, b] of posts) obj(w => { w.box(a - .07, b - .07, zp, a + .07, b + .07, zp + 46, "#2a2433"); w.box(a - .14, b - .14, zp + 46, a + .14, b + .14, zp + 47.4, "#2a2433"); });
+    // above head height, and each bit of wire sorted on its own (6 Dec: one wire a side, hung at 41–45, was drawn as a
+    // whole in front of everyone in the plaza, across their faces, the far sides too)
+    const top = zp + 60;
+    for (const [a, b] of posts) obj(w => { w.box(a - .07, b - .07, zp, a + .07, b + .07, top + 1, "#2a2433"); w.box(a - .14, b - .14, top + 1, a + .14, b + .14, top + 2.4, "#2a2433"); });
     const bulbs = ["#ffd04a", "#ff6a8a", "#7cdcff", "#9cff8a", "#ffb070"];
     for (let e = 0; e < 4; e++) {
       const [a0, b0] = posts[e], [a1, b1] = posts[(e + 1) % 4], n = 18;
-      obj(w => {
-        for (let k = 0; k < n; k++) {
-          const t0 = k / n, t1 = (k + 1) / n, za = zp + 45 - Math.sin(t0 * Math.PI) * 4, zb = zp + 45 - Math.sin(t1 * Math.PI) * 4;
-          const pa = P(a0 + (a1 - a0) * t0, b0 + (b1 - b0) * t0, za), pb = P(a0 + (a1 - a0) * t1, b0 + (b1 - b0) * t1, zb);
-          w.raw([["l", pa[0], pa[1], pb[0], pb[1], "#2a2433", .5, null, null]], Math.min(a0 + (a1 - a0) * t0, a0 + (a1 - a0) * t1) - .02, Math.min(b0 + (b1 - b0) * t0, b0 + (b1 - b0) * t1) - .02, Math.min(za, zb) - .1, Math.max(a0 + (a1 - a0) * t0, a0 + (a1 - a0) * t1) + .02, Math.max(b0 + (b1 - b0) * t0, b0 + (b1 - b0) * t1) + .02, Math.max(za, zb));
-        }
-        for (let k = 1; k < n; k++) { const t = k / n, a = a0 + (a1 - a0) * t, b = b0 + (b1 - b0) * t, z = zp + 45 - Math.sin(t * Math.PI) * 4; w.box(a - .05, b - .05, z - 1.2, a + .05, b + .05, z, NIGHT || true ? "!" + bulbs[k % 5] : bulbs[k % 5]); if (k % 3 === 0) w.halo(a, b, z - .6, NIGHT ? 9 : 6, bulbs[k % 5], NIGHT ? .8 : .5); }
+      for (let k = 0; k < n; k++) obj(w => {
+        const t0 = k / n, t1 = (k + 1) / n, za = top - Math.sin(t0 * Math.PI) * 4, zb = top - Math.sin(t1 * Math.PI) * 4;
+        const pa = P(a0 + (a1 - a0) * t0, b0 + (b1 - b0) * t0, za), pb = P(a0 + (a1 - a0) * t1, b0 + (b1 - b0) * t1, zb);
+        w.raw([["l", pa[0], pa[1], pb[0], pb[1], "#2a2433", .5, null, null]], Math.min(a0 + (a1 - a0) * t0, a0 + (a1 - a0) * t1) - .02, Math.min(b0 + (b1 - b0) * t0, b0 + (b1 - b0) * t1) - .02, Math.min(za, zb) - .1, Math.max(a0 + (a1 - a0) * t0, a0 + (a1 - a0) * t1) + .02, Math.max(b0 + (b1 - b0) * t0, b0 + (b1 - b0) * t1) + .02, Math.max(za, zb));
+        if (k > 0) { const t = t0, a = a0 + (a1 - a0) * t, b = b0 + (b1 - b0) * t, z = za; w.box(a - .05, b - .05, z - 1.2, a + .05, b + .05, z, "!" + bulbs[k % 5]); if (k % 3 === 0) w.halo(a, b, z - .6, NIGHT ? 9 : 6, bulbs[k % 5], NIGHT ? .8 : .5); }
       });
     }
   }

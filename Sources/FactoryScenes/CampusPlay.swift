@@ -21,6 +21,15 @@ public enum CampusPlay {
         return (p, vx > 0)
     }
 
+    /// How high the flocks fly their rounds (model units): the height of the sky's middle they circle.
+    public static let flockHeight: CGFloat = 150
+
+    /// The tile under a point in the sky (art units, y down) at height z: where it is, for the draw order.
+    public static func underSky(_ p: CGPoint, z: CGFloat) -> (i: CGFloat, j: CGFloat) {
+        let a = p.x / 16, b = (p.y + z * 1.08) / 8
+        return ((a + b) / 2, (b - a) / 2)
+    }
+
     /// Wings: 1 gliding, down to 0.55 at the bottom of a beat. A bird beats its wings for a while, then glides.
     public static func wings(_ t: Double, beating: Bool = false) -> CGFloat {
         let k = t.truncatingRemainder(dividingBy: 3.4)

@@ -238,7 +238,8 @@ public final class CampusScene: WorldScene {
             l.node.size = CGSize(width: f.rect.width * px, height: f.rect.height * px)
             l.node.childNode(withName: "bubble")?.position.x = l.node.size.width / 2
             l.node.position = scenePoint(CGPoint(x: foot.x + f.rect.minX, y: foot.y + f.rect.minY))
-            l.node.zPosition = depthKey(p.pos.x, p.pos.y, boxes: art.boxes) * 10 + 0.5 + (p.pos.x + p.pos.y) * 0.001
+            let d = town.depthPoint(k)
+            l.node.zPosition = depthKey(d.x, d.y, boxes: art.boxes) * 10 + 0.5 + (p.pos.x + p.pos.y) * 0.001
             // a shadow under who stands or walks (a seat has its own)
             l.shadow.isHidden = p.seated
             l.shadow.position = scenePoint(foot); l.shadow.zPosition = l.node.zPosition - 0.2
@@ -327,6 +328,12 @@ public final class CampusScene: WorldScene {
                 let p = CGPoint(x: a.base.x + (di - dj) * 16 * u, y: a.base.y - (di + dj) * 8 * u + CGFloat(sin(x * 2.1)) * 0.5 * u + hop)
                 // a duck drawn facing SW looks left; one drawn facing SE looks right
                 face(a.node, flipped: (a.node.name ?? "").hasPrefix("duck:SE:") ? !east : east, at: p)
+                // sorted where it swims now (6 Dec: with the art's one key for its spot, a duck paddling behind the bridge
+                // was drawn on its deck): the water tile under its middle
+                if let boxes = art?.boxes, let d = a.node as? SKSpriteNode {
+                    let foot = artPoint(CGPoint(x: d.frame.midX, y: d.frame.minY + d.frame.height * 0.25)), (i, j) = CampusPlay.underSky(foot, z: -2.4)
+                    d.zPosition = depthKey(i, j, boxes: boxes) * 10 + 0.4
+                }
                 if let ring = a.node.children.first {
                     let s = g.map { $0 < 1 ? $0 : 0 } ?? 0
                     ring.setScale(1 + 1.6 * CGFloat(s)); ring.alpha = s > 0 ? 1 - CGFloat(s) : 1
@@ -402,11 +409,19 @@ public final class CampusScene: WorldScene {
                 let loose = CGPoint(x: CGFloat(sin(x * 0.7)) * 5 * u, y: CGFloat(sin(x * 1.1)) * 3 * u)
                 face(a.node, flipped: round.right, at: CGPoint(x: skyMiddle.x + round.p.x * u + f.at.x + loose.x, y: skyMiddle.y + round.p.y * u + f.at.y + loose.y - swoop))
                 a.node.yScale = CampusPlay.wings(x, beating: g.map { $0 < 1.6 } ?? false)
+                // drawn in its place in the sky (6 Dec: always on top, a flock flew across the towers' faces on the far
+                // half of its round and through heads and treetops on the near half): the tile under it at the round's
+                // height, sorted like everything that stands
+                if let boxes = art?.boxes {
+                    let c = artPoint(CGPoint(x: a.node.frame.midX, y: a.node.frame.midY)), (i, j) = CampusPlay.underSky(c, z: CampusPlay.flockHeight)
+                    a.node.zPosition = depthKey(i, j, boxes: boxes) * 10 + 0.6
+                }
             case "balloon":
-                // it drifts along the island's edge and back, rising and sinking as it goes (5 Dec: under a pixel a
-                // second read as hanging still); fired, it rises on its burner's flame and sinks back later
+                // it drifts to and fro in the sky behind the island, rising and sinking as it goes (5 Dec: under a pixel
+                // a second read as hanging still; 6 Dec: ±35, so it never reaches the island's edge or the islet);
+                // fired, it rises on its burner's flame and sinks back later
                 let g = poked(a.node.name), lift = g.map { CampusPlay.balloonLift($0) } ?? 0
-                a.node.position = CGPoint(x: a.base.x + CGFloat(sin(x * 0.05)) * 70 * u, y: a.base.y + CGFloat(sin(x * 0.13)) * 22 * u + CGFloat(sin(x * 0.9)) * 2 * u + lift * u)
+                a.node.position = CGPoint(x: a.base.x + CGFloat(sin(x * 0.05)) * 35 * u, y: a.base.y + CGFloat(sin(x * 0.13)) * 22 * u + CGFloat(sin(x * 0.9)) * 2 * u + lift * u)
                 if let flame {
                     flame.position = CGPoint(x: flameBase.x + a.node.position.x - a.base.x, y: flameBase.y + a.node.position.y - a.base.y)
                     let s = g.map { CampusPlay.flame($0) } ?? 0

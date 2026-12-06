@@ -68,7 +68,8 @@ extension CampusScene {
             t.size = CGSize(width: o.rect.width * px * 0.85, height: o.rect.height * px * 0.85)
             t.anchorPoint = CGPoint(x: -o.rect.minX / o.rect.width, y: o.rect.maxY / o.rect.height)
             t.zPosition = 4005
-            t.position = scenePoint(project(c.i, c.j - 1.2, c.z + 74))
+            // its tail on the office's roof (6 Dec: higher and further back, it hung on the cherry tree behind)
+            t.position = scenePoint(project(c.i, c.j - 0.5, c.z + 60))
             content.addChild(t); mine.tagNode = t
         }
         moveMine(clock)

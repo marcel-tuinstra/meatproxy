@@ -386,11 +386,13 @@
   Pr.bollard = function (W, i, j, z = 0, col = "#2a2433") { W.box(i - .1, j - .1, z, i + .1, j + .1, z + 8, col, {deco: {front: [[i - .1, z + 5.6, i + .1, z + 6.6, "#e9dcc0"]], right: [[j - .1, z + 5.6, j + .1, z + 6.6, "#e9dcc0"]]}}); };
   Pr.streetSign = function (W, i, j, z, name, o = {}) {
     const post = o.post || "#2a2433", bg = o.bg || "#2f5a8a", ink = o.ink || "#f4f1ea", alongI = (o.face || "SW") === "SW";
-    W.box(i - .06, j - .06, z, i + .06, j + .06, z + 46, post);
-    W.box(i - .08, j - .08, z + 46, i + .08, j + .08, z + 47.2, post);
+    // the plate above head height (6 Dec: at 38–45 it sliced through the faces of the people walking under it)
+    const p = z + 14;
+    W.box(i - .06, j - .06, z, i + .06, j + .06, p + 46, post);
+    W.box(i - .08, j - .08, p + 46, i + .08, j + .08, p + 47.2, post);
     const w = Math.max(1.2, name.length * .3 + .4);
-    if (alongI) W.box(i - w / 2, j - .04, z + 38, i + w / 2, j + .04, z + 45, bg, {deco: {front: [[i - w / 2 + .06, z + 38.6, i + w / 2 - .06, z + 38.9, "!" + ink], [i - w / 2 + .06, z + 44.1, i + w / 2 - .06, z + 44.4, "!" + ink]]}, text: [{f: "front", a: i, z: z + 39.9, t: name, s: 4.6, c: "!" + ink, wt: 700, font: o.font, ls: .3}]});
-    else W.box(i - .04, j - w / 2, z + 38, i + .04, j + w / 2, z + 45, bg, {deco: {right: [[j - w / 2 + .06, z + 38.6, j + w / 2 - .06, z + 38.9, "!" + ink], [j - w / 2 + .06, z + 44.1, j + w / 2 - .06, z + 44.4, "!" + ink]]}, text: [{f: "right", a: j, z: z + 39.9, t: name, s: 4.6, c: "!" + ink, wt: 700, font: o.font, ls: .3}]});
+    if (alongI) W.box(i - w / 2, j - .04, p + 38, i + w / 2, j + .04, p + 45, bg, {deco: {front: [[i - w / 2 + .06, p + 38.6, i + w / 2 - .06, p + 38.9, "!" + ink], [i - w / 2 + .06, p + 44.1, i + w / 2 - .06, p + 44.4, "!" + ink]]}, text: [{f: "front", a: i, z: p + 39.9, t: name, s: 4.6, c: "!" + ink, wt: 700, font: o.font, ls: .3}]});
+    else W.box(i - .04, j - w / 2, p + 38, i + .04, j + w / 2, p + 45, bg, {deco: {right: [[j - w / 2 + .06, p + 38.6, j + w / 2 - .06, p + 38.9, "!" + ink], [j - w / 2 + .06, p + 44.1, j + w / 2 - .06, p + 44.4, "!" + ink]]}, text: [{f: "right", a: j, z: p + 39.9, t: name, s: 4.6, c: "!" + ink, wt: 700, font: o.font, ls: .3}]});
   };
   /* a wheel as a stepped disc in the plane of travel */
   const wheel = (sub, alongI, c, other, z, R, th) => {

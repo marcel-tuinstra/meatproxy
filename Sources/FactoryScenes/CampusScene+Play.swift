@@ -21,7 +21,7 @@ extension CampusScene {
             let mid = CGPoint(x: g.map(\.at.x).reduce(0, +) / CGFloat(g.count), y: g.map(\.at.y).reduce(0, +) / CGFloat(g.count))
             for m in g { flocks[m.name] = (n, CGPoint(x: m.at.x - mid.x, y: m.at.y - mid.y)) }
         }
-        skyMiddle = scenePoint(project(28, 22, 150))
+        skyMiddle = scenePoint(project(28, 22, CampusPlay.flockHeight))
         // the burner's flame, hidden until you fire it
         flame?.removeFromParent(); flame = nil
         if let b = ambient.first(where: { $0.kind == "balloon" }), let at = art?.burner {
@@ -69,8 +69,8 @@ extension CampusScene {
         for (id, c) in carNodes where traffic.cars.first(where: { $0.id == id })?.alpha ?? 0 > 0.5 { consider(c.node, id, "car") }
         for (k, l) in locals.enumerated() { if let l { consider(l.node, "local:\(k)", "local") } }
         guard let found = best else { return nil }
-        // what hangs behind the island (clouds, islets: the art's far layer, keys from -60) only where the island
-        // does not cover it; what hangs in front of its underside (the balloon, keys from -48.5) wherever it shows
+        // what hangs behind the island (clouds, islets, the balloon: the art's far layer, keys from -60) only where the
+        // island does not cover it; what hangs in front of its underside (keys from -48.5) wherever it shows
         if found.z < -550, overIsland(p) { return nil }
         // in front of the building or walker a click would pick, or where a click picks nothing (the plaza's pigeons
         // win over the fountain they stand round)
