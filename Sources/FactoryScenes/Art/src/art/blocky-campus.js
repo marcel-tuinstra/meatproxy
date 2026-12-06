@@ -766,7 +766,7 @@
     const bal = new K.World(), cols = ["#e0473a", "#FFD83D", "#e0473a", "#FFD83D"];
     [[.5, 6], [.9, 7], [1.4, 8], [1.8, 9], [2.1, 10], [2.2, 12], [2.1, 10], [1.8, 8], [1.3, 6], [.6, 4]].reduce((z, [r, hh], k) => { bal.box(bi - r, bj - r, z, bi + r, bj + r, z + hh, cols[k % 4], {deco: {front: [[bi - .15, z, bi + .15, z + hh, "#fff8ec"]], right: [[bj - .15, z, bj + .15, z + hh, "#fff8ec"]]}}); return z + hh; }, bz);
     for (const [a, b] of [[-.75, -.75], [.75, -.75], [-.75, .75], [.75, .75]]) bal.box(bi + a - .03, bj + b - .03, bz - 44, bi + a + .03, bj + b + .03, bz + 3, "#3a3550");
-    bal.box(bi - .25, bj - .25, bz - 44, bi + .25, bj + .25, bz - 38, NIGHT ? "!#ff9a3a" : "#ff9a3a"); if (NIGHT) W.halo(bi, bj, bz - 40, 18, "#ff9a3a", .6);
+    bal.box(bi - .25, bj - .25, bz - 44, bi + .25, bj + .25, bz - 38, NIGHT ? "!#ff9a3a" : "#ff9a3a");   // (its glow by night: the app's, so it drifts along with it; 6 Dec)
     bal.box(bi - .8, bj - .8, bz - 56, bi + .8, bj + .8, bz - 44, "#a8743a", {deco: {front: [[bi - .8, bz - 46, bi + .8, bz - 44.6, "#7a5428"], [bi - .8, bz - 52, bi + .8, bz - 51, "#7a5428"]], right: [[bj - .8, bz - 46, bj + .8, bz - 44.6, "#7a5428"]]}});
     bal.fig(B.person("marketing", 2), {pose: "wave", view: "SW", mood: "happy", zb: bz - 44}, bi, bj, bz - 55);
     const ops = []; for (const it of K.sortItems(bal.items)) for (const q of it.ops) ops.push(q);

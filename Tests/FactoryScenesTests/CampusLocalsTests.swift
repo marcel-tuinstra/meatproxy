@@ -148,4 +148,23 @@ struct CampusLocalsTests {
         #expect(l.inWay(w, to: CGPoint(x: p.pos.x, y: p.pos.y)))
         #expect(!l.inWay(w, to: CGPoint(x: w.x - 1, y: w.y)))
     }
+
+    /// 6 Dec (Henk): a walker waiting at the kerb right in front of one who stands about made the two one figure. Who
+    /// stands about moves on when someone stays over them on screen; someone further off changes nothing.
+    @Test func oneWhoStandsMovesOnWhenSomeoneStaysOverThemOnScreen() throws {
+        let start = life
+        let k = try #require(start.people.indices.first { k in
+            let p = start.people[k]
+            return p.mode == .stand && p.visitor == nil && p.until - start.clock > 6
+                && !start.people.contains { $0.key != p.key && CampusLocals.screenRoom($0.pos, p.pos) < 1.5 }
+        })
+        let at = start.people[k].pos
+        var alone = start, covered = start
+        for _ in 0..<30 {
+            alone.step(0.1, walkers: [CGPoint(x: at.x + 3, y: at.y + 3)])
+            covered.step(0.1, walkers: [CGPoint(x: at.x + 0.7, y: at.y + 0.7)])
+        }
+        #expect(alone.people[k].mode == .stand && alone.people[k].pos == at)
+        #expect(covered.people[k].mode == .walk || covered.people[k].pos != at)
+    }
 }

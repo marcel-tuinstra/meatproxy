@@ -71,9 +71,29 @@ public final class CampusScene: WorldScene {
     var skyMiddle = CGPoint.zero
     var flame: SKNode?
     var flameBase = CGPoint.zero
+    /// the burner's glow by night, which drifts along with the balloon (6 Dec: painted into the island, it hung still
+    /// in the sky while the balloon drifted off)
+    var burnerGlow: SKNode?
     /// the vans on the roads (5 Dec): where each is, and its sprite with where the art drew it
     var traffic = Traffic([])
     var carNodes: [String: (node: SKNode, base: CGPoint)] = [:]
+    /// each van's draw key this frame (placeCars), for sorting people against the vans
+    var carKeys: [(box: (i0: CGFloat, j0: CGFloat, i1: CGFloat, j1: CGFloat), key: CGFloat)] = []
+
+    /// Someone on foot at p (key z) against the vans: under one that stands wholly in front of them, over one they stand
+    /// wholly in front of (6 Dec: a van's key is its far corner, and the boxes leave the vans out, so someone level with
+    /// a van's near half flipped in front of it for a frame).
+    func besideVans(_ p: CGPoint, z: CGFloat) -> CGFloat {
+        let me = (i0: p.x - 0.2, j0: p.y - 0.2, i1: p.x + 0.2, j1: p.y + 0.2)
+        var z = z
+        // (only next to one: further off they never overlap on screen, and a key raised for a van far away would lift them
+        // over a lamp in front of them)
+        for c in carKeys where max(c.box.i0 - p.x, 0, p.x - c.box.i1) + max(c.box.j0 - p.y, 0, p.y - c.box.j1) < 1.5 {
+            if Traffic.inFront(c.box, of: me) { z = min(z, c.key * 10 - 0.03) }
+            else if Traffic.inFront(me, of: c.box) { z = max(z, c.key * 10 + 0.03) }
+        }
+        return z
+    }
     /// what moves in a poof, run by the campus's own clock (its steps are at most 0.1 s, so the repaint's long frame
     /// cannot skip half of it)
     private struct Poof {
@@ -239,7 +259,7 @@ public final class CampusScene: WorldScene {
             l.node.childNode(withName: "bubble")?.position.x = l.node.size.width / 2
             l.node.position = scenePoint(CGPoint(x: foot.x + f.rect.minX, y: foot.y + f.rect.minY))
             let d = town.depthPoint(k)
-            l.node.zPosition = depthKey(d.x, d.y, boxes: art.boxes) * 10 + 0.5 + (p.pos.x + p.pos.y) * 0.001
+            l.node.zPosition = besideVans(p.pos, z: depthKey(d.x, d.y, boxes: art.boxes) * 10 + 0.5 + (p.pos.x + p.pos.y) * 0.001)
             // a shadow under who stands or walks (a seat has its own)
             l.shadow.isHidden = p.seated
             l.shadow.position = scenePoint(foot); l.shadow.zPosition = l.node.zPosition - 0.2
@@ -294,6 +314,7 @@ public final class CampusScene: WorldScene {
     private func placeCars() {
         guard let art else { return }
         let keys = Traffic.keys(traffic.cars, boxes: art.boxes)
+        carKeys = zip(traffic.cars, keys).filter { $0.0.alpha > 0 }.map { ($0.0.box, $0.1) }
         for (c, key) in zip(traffic.cars, keys) {
             guard let n = carNodes[c.id] else { continue }
             let sh = c.shift, jolt = poked(c.id).map { CampusPlay.hop($0, height: 2 * px, length: 0.12) } ?? 0
@@ -424,6 +445,7 @@ public final class CampusScene: WorldScene {
                 // fired, it rises on its burner's flame and sinks back later
                 let g = poked(a.node.name), lift = g.map { CampusPlay.balloonLift($0) } ?? 0
                 a.node.position = CGPoint(x: a.base.x + CGFloat(sin(x * 0.05)) * 35 * u, y: a.base.y + CGFloat(sin(x * 0.13)) * 22 * u + CGFloat(sin(x * 0.9)) * 2 * u + lift * u)
+                burnerGlow?.position = CGPoint(x: flameBase.x + a.node.position.x - a.base.x, y: flameBase.y + a.node.position.y - a.base.y)
                 if let flame {
                     flame.position = CGPoint(x: flameBase.x + a.node.position.x - a.base.x, y: flameBase.y + a.node.position.y - a.base.y)
                     let s = g.map { CampusPlay.flame($0) } ?? 0
@@ -1118,7 +1140,7 @@ public final class CampusScene: WorldScene {
         w.node.position = scenePoint(CGPoint(x: foot.x + f.rect.minX, y: foot.y + f.rect.minY))
         // two people in front of the same box get the same key: the one nearer you (larger i + j) still goes in front,
         // never one drawn through the other
-        w.node.zPosition = depthKey(w.pos.x, w.pos.y, boxes: art.boxes) * 10 + 0.5 + (w.pos.x + w.pos.y) * 0.001
+        w.node.zPosition = besideVans(w.pos, z: depthKey(w.pos.x, w.pos.y, boxes: art.boxes) * 10 + 0.5 + (w.pos.x + w.pos.y) * 0.001)
         w.shadow.position = scenePoint(foot); w.shadow.zPosition = w.node.zPosition - 0.2
     }
 
