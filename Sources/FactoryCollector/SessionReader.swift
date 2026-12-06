@@ -92,6 +92,13 @@ final class SessionReader {
         return !t.isEmpty && !["<", "[Image", "[Request interrupted", "Caveat:"].contains { t.hasPrefix($0) }
     }
 
+    /// The message without the notes an app puts in front of it (a <system-reminder>, the Claude app's list of your
+    /// recent project folders): a folder named there is not one the chat says it works in.
+    static func withoutNotes(_ text: String) -> String {
+        text.replacingOccurrences(of: #"<(system-reminder|recent-project-folders)\b[^>]*>[\s\S]*?</\1>"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func short(_ text: String, _ n: Int) -> String {
         let t = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return t.count <= n ? t : String(t.prefix(n - 1)) + "…"
@@ -135,8 +142,8 @@ final class SessionReader {
         if t == "user" {
             let content = (o["message"] as? [String: Any])?["content"]
             if firstUserText == nil {
-                let raw = (content as? String) ?? ((content as? [[String: Any]])?.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.first)
-                if let raw, !raw.isEmpty { firstUserText = String(raw.prefix(8000)) }
+                let raw = (content as? String) ?? ((content as? [[String: Any]])?.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined(separator: "\n"))
+                if let raw { let t = Self.withoutNotes(raw); if !t.isEmpty { firstUserText = String(t.prefix(8000)) } }
             }
             if let text = content as? String, Self.isPrompt(text) {
                 if firstPrompt == nil { firstPrompt = text }
@@ -212,7 +219,7 @@ final class SessionReader {
             switch it["type"] as? String {
             case "UserMessage":
                 let text = ((it["content"] as? [[String: Any]]) ?? []).compactMap { $0["text"] as? String }.joined(separator: " ")
-                if firstUserText == nil, !text.isEmpty { firstUserText = String(text.prefix(8000)) }
+                if firstUserText == nil { let t = Self.withoutNotes(text); if !t.isEmpty { firstUserText = String(t.prefix(8000)) } }
                 if Self.isPrompt(text) {
                     if firstPrompt == nil { firstPrompt = text }
                     if !meta { add(at, .prompt, Self.short(text, 80)); turnOpen = true }
