@@ -251,6 +251,32 @@ struct FactoryTests {
         #expect(p.factory != nil)
         #expect(w.projects.contains { $0.isChat && $0.sessions.first?.id == "66666666-2222-3333-4444-555555555555" })
     }
+
+    @Test func aChatTheClaudeAppToldAboutYourFoldersStaysAChat() throws {
+        let home = try tempDir(), root = home.appendingPathComponent("Projects/Tuinstra.DEV/pebble")
+        try writeFixture(at: root)
+        let scratch = home.appendingPathComponent("Library/Application Support/Claude/scratch-workspaces/abc/scratch-2").path
+        let dir = home.appendingPathComponent(".claude/projects/scratch2")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let now = Date(), f = ISO8601DateFormatter()
+        func line(_ o: [String: Any]) throws -> Data { var d = try JSONSerialization.data(withJSONObject: o); d.append(10); return d }
+        // the Claude app puts your recent project folders in a note before your own question
+        let note = "<system-reminder>\nProject folders recently used on this machine:\n<recent-project-folders>\n- \(home.path)/Projects/other\n- \(root.path)\n</recent-project-folders>\n</system-reminder>"
+        let chat = try line(["type": "user", "cwd": scratch, "entrypoint": "claude-desktop", "timestamp": f.string(from: now.addingTimeInterval(-60)),
+                             "message": ["content": [["type": "text", "text": note], ["type": "text", "text": "What do we know about AI brains?"]]]])
+        try chat.write(to: dir.appendingPathComponent("77777777-2222-3333-4444-555555555555.jsonl"))
+        // the same note as a plain string, with a question that does name the factory: that one is the factory's
+        var named = try line(["type": "user", "cwd": scratch, "timestamp": f.string(from: now.addingTimeInterval(-50)),
+                              "message": ["content": note + "\nWhat is open in \(root.path)?"]])
+        named.append(try line(["type": "assistant", "cwd": scratch, "timestamp": f.string(from: now.addingTimeInterval(-40)),
+                               "message": ["stop_reason": "end_turn", "content": [["type": "text", "text": "Two stories."]]]]))
+        try named.write(to: dir.appendingPathComponent("88888888-2222-3333-4444-555555555555.jsonl"))
+
+        let w = Collector(home: home, resolver: ProjectResolver(home: home.path)).world(now: now, factories: [root.path])
+        let p = try #require(w.projects.first { $0.root == root.path })
+        #expect(p.sessions.map(\.id) == ["88888888-2222-3333-4444-555555555555"])
+        #expect(w.projects.contains { $0.isChat && $0.sessions.contains { $0.id == "77777777-2222-3333-4444-555555555555" } })
+    }
 }
 
 /// The settings folder moved with the brand (D45): "Software Factory" becomes "Meatproxy", once, and never over a newer one.
