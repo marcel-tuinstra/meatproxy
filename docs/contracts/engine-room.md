@@ -1,6 +1,6 @@
 # Meatproxy Server room contract
 
-**Name:** `meatproxy-engine-room` · **Current version:** 2 · **Owner:** this repository
+**Name:** `meatproxy-engine-room` · **Current version:** 3 · **Owner:** this repository
 
 The Server room's DevOps agent watches your servers and sites and may work on them
 semi-autonomously, as far as each server allows. This document is the contract between the
@@ -10,6 +10,7 @@ agent and Meatproxy. Anything that is not in it is not agreed.
 | --- | --- | --- |
 | 1 | 2026-11-15 | The workspace, alerts, the ops tool with per-server autonomy, decisions, the journal, the heartbeat run. |
 | 2 | 2026-11-24 | Requests: a factory's to-do for DevOps, sent by you, arrives as an alert with `kind: request` (D86). |
+| 3 | 2026-12-06 | Meatproxy hands a factory's to-do for DevOps to the agent on its own (no Send to DevOps press needed), once per to-do; every decision carries a `you:` line. |
 
 ## The workspace
 
@@ -55,7 +56,8 @@ disk 91% full
 What the agent found and did.
 ```
 
-A **request** (v2) is no failed check but work a factory needs on shared infrastructure, sent by you with
+A **request** (v2) is no failed check but work a factory needs on shared infrastructure. Meatproxy files it on
+its own as soon as a factory writes a to-do with `for: devops` and the agent is on (v3), or when you press
 **Send to DevOps**: its subject is the factory, `from:` names the to-do it came from, and `## Why` and `## How`
 say what. The agent does what the ops tool and each server allow; anything beyond that (code in a repository, a
 setting it cannot reach) becomes a question or a to-do for you with the exact steps.
@@ -118,7 +120,9 @@ dedicated ops account. What the agent may run stays limited by the ops tool's fi
 
 ## Decisions
 
-Same format as the factory contract (`docs/contracts/factory.md`), in `decisions/`. They
+Same format as the factory contract (`docs/contracts/factory.md`), in `decisions/`, with a `you:` line (v3): one
+plain sentence that says exactly what you do ("Approve: let DevOps restart nginx on web-01", "Give DevOps a sudo
+rule for …"), shown first on the card. They
 appear in Needs you as the Server room's, and Meatproxy writes your answer into them. A
 repair the tool refuses becomes a decision: what is wrong, the evidence, and the exact
 action the agent wants to take on yes.

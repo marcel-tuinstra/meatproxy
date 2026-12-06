@@ -5,7 +5,7 @@ import FactoryCore
 /// the servers snapshot, the alerts, the agent's decisions and its journal.
 public enum EngineRoom {
     public static let contract = "meatproxy-engine-room"
-    public static let version = 2
+    public static let version = 3
     public static let displayName = "Server room"
 
     public static var folder: URL { AppSupport.folder.appendingPathComponent("engine-room") }
@@ -46,7 +46,7 @@ public enum EngineRoom {
 
     /// The workspace's own copy of the formats (docs/contracts/engine-room.md): what the agent writes, exactly.
     static let readme = """
-    # Server room workspace (meatproxy-engine-room v1)
+    # Server room workspace (meatproxy-engine-room v3)
 
     Meatproxy writes contract.yml, servers.json, this README, .claude/settings.json and alerts/. You write decisions/
     and journal/. Reach servers only with the ops tool (`Meatproxy --ops list`). Formats, exactly:
@@ -61,6 +61,7 @@ public enum EngineRoom {
     id: D-0001
     title: Let the ops tool read Docker on web-01 and web-02?   # one yes/no question
     kind: other            # other | fix | access | spend | todo
+    you: "Approve: let DevOps read Docker on web-01 and web-02"   # one plain line: exactly what the user does
     status: open           # open | yes | no | expired | withdrawn
     asked: 2026-11-16T09:37:00+01:00
     answered: null
@@ -85,10 +86,11 @@ public enum EngineRoom {
 
     When you have looked at it: set `status: handled` and write what you found and did under `## Agent`.
 
-    `kind: request` (v2) is not a check that failed but work a factory's CEO needs on shared infrastructure, sent by the
-    user (subject: the factory; `## Why` and `## How` say what and how). Do what the ops tool and each server allow.
-    What is beyond that (code in a repository, a setting you cannot reach) becomes a question or a to-do for the user,
-    with the exact steps. Then handle the alert like any other.
+    `kind: request` (v2) is not a check that failed but work a factory's CEO needs on shared infrastructure (subject:
+    the factory; `## Why` and `## How` say what and how). Meatproxy hands it to you on its own (v3): the user has not
+    read it yet. Do what the ops tool and each server allow. What is beyond that (code in a repository, a setting you
+    cannot reach, an action the tool does not have) becomes one decision for the user with a `you:` line. Then handle
+    the alert like any other.
 
     ## The journal: journal/YYYY-MM-DD.md (a second run that day -2)
 
@@ -100,6 +102,10 @@ public enum EngineRoom {
     with a button. A choice is a yes/no question. Something only they can do (remove a stack, install a sudo rule, sign
     in somewhere) is a to-do: `kind: todo`, an imperative title, `## Why` and `## How` with the exact steps; Meatproxy
     shows Done and Not now. After Done, check it on your next run; after Not now, leave it until something changes.
+
+    Every decision has a `you:` line (v3): one plain sentence that says exactly what the user does, and nothing else.
+    Meatproxy shows it first, above Why and How. "Approve: let DevOps restart nginx on web-01", "Run this one command
+    on web-02: …", "Give DevOps a sudo rule for …", "Sign in to … and press Done". Never "see below" or "read How".
     """
 
     /// Files an alert for the agent (a new file, never overwriting one) and returns its id.
@@ -139,12 +145,23 @@ public enum EngineRoom {
     }
 
     /// A factory's to-do for the DevOps agent (D86): a request in alerts/ (`kind: request`, the factory as its subject)
-    /// with the to-do's why and steps, then the to-do answered with where it went. Returns the request's id.
+    /// with the to-do's why and steps, then the to-do answered with where it went. Returns the request's id. A to-do that
+    /// already has a request (`from:` the same file) is not filed again: that request's id comes back. `auto`: Meatproxy
+    /// sent it on its own (v3), which the answer says, so nobody reads it as the user's.
     @discardableResult
     public static func request(_ d: FactoryDecision, factory name: String, root: String, at folder: URL = folder,
-                               now: Date = Date(), timeZone: TimeZone = .current) throws -> String {
+                               auto: Bool = false, now: Date = Date(), timeZone: TimeZone = .current) throws -> String {
         let fm = FileManager.default, dir = folder.appendingPathComponent("alerts")
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let from = "\(root)/\(d.file)"
+        let decision = URL(fileURLWithPath: root).appendingPathComponent(d.file)
+        func answer(_ id: String) throws {
+            let note = auto
+                ? "Meatproxy handed this to the Server room's DevOps agent as \(id) on its own, because it is a to-do for DevOps (not the user's answer). The agent works on it within what each server allows and writes what it did in its journal; what it needs from the user comes back as its own question."
+                : "Sent to the Server room's DevOps agent as \(id). It works on it within what each server allows and writes what it did in its journal."
+            try DecisionAnswer.answer(decision, yes: true, note: note, at: now, timeZone: timeZone)
+        }
+        if let id = requestID(from: from, at: folder) { try answer(id); return id }
         let used = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).compactMap { n -> Int? in
             n.hasPrefix("A-") ? Int(n.dropFirst(2).prefix(while: \.isNumber)) : nil
         }
@@ -162,12 +179,13 @@ public enum EngineRoom {
             subject: \(name)
             status: open
             at: \(f.string(from: now))
-            from: \(root)/\(d.file)
+            from: \(from)
             ---
 
-            A request from the \(name) factory (\(d.id)), sent by the user from Meatproxy. Do what the ops tool and each
-            server allow; anything beyond that becomes a question for the user in decisions/ (or a to-do). Write what you
-            did and found under ## Agent.
+            A request from the \(name) factory (\(d.id)), \(auto ? "handed to you by Meatproxy on its own" : "sent by the user from Meatproxy"). \
+            Do what the ops tool and each server allow; anything beyond that becomes one decision for the user in decisions/, \
+            with a `you:` line that says in plain words exactly what they do (approve an action, run one command, give an \
+            access). Write what you did and found under ## Agent.
 
             ## Why
             \(d.why)
@@ -179,11 +197,36 @@ public enum EngineRoom {
 
             """
             guard try NewFile.create(dir.appendingPathComponent("\(id)-\(slug).md"), text: text) else { continue }
-            let decision = URL(fileURLWithPath: root).appendingPathComponent(d.file)
-            try DecisionAnswer.answer(decision, yes: true, note: "Sent to the Server room's DevOps agent as \(id). It works on it within what each server allows and writes what it did in its journal.", at: now, timeZone: timeZone)
+            try answer(id)
             return id
         }
         throw CocoaError(.fileWriteUnknown)
+    }
+
+    /// The request already filed for a to-do (its `from:`), if any.
+    static func requestID(from: String, at folder: URL) -> String? {
+        let dir = folder.appendingPathComponent("alerts")
+        for name in ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).sorted() where name.hasPrefix("A-") && name.hasSuffix(".md") {
+            guard let t = try? String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8),
+                  let (fm, _) = FactoryText.frontMatter(t), FactoryText.optional(fm["kind"]) == "request",
+                  FactoryText.optional(fm["from"]) == from else { continue }
+            return FactoryText.optional(fm["id"]) ?? String(name.prefix(6))
+        }
+        return nil
+    }
+
+    /// Hands every open to-do for DevOps to the Server room on its own (v3): a to-do the DevOps agent can take on never
+    /// waits in Needs you for a press. The agent stays inside the ops tool and what each server allows; what it needs
+    /// from the user comes back as its own decision. Returns the ids of the requests filed now.
+    public static func handOff(_ factories: [(name: String, root: String, decisions: [FactoryDecision])], at folder: URL = folder,
+                               now: Date = Date()) -> [String] {
+        var ids: [String] = []
+        for f in factories {
+            for d in f.decisions where d.status == .open && d.isTodo && d.forDevOps && !d.file.isEmpty {
+                if let id = try? request(d, factory: f.name, root: f.root, at: folder, auto: true, now: now) { ids.append(id) }
+            }
+        }
+        return ids
     }
 
     /// The open alerts (title only), for the HUD.

@@ -55,6 +55,14 @@ if CommandLine.arguments.contains("--heartbeat") {
     let settings = ProjectSettingsStore().load()
     let center = HeartbeatCenter()
     center.mineInline = true
+    // a to-do for DevOps goes to the Server room on its own (contract v8), also while the app is closed
+    if settings.devops.enabled, !settings.pauseAll {
+        let factories = settings.projects.filter(\.factory).map { e in
+            (name: URL(fileURLWithPath: e.root).lastPathComponent, root: e.root, decisions: FactoryFinder.read(root: e.root).decisions)
+        }
+        let ids = EngineRoom.handOff(factories)
+        if !ids.isEmpty { center.wake(EngineRoom.folder.path, .alert(ids)) }
+    }
     let started = center.tick(settings)
     for root in started { center.runner.wait(root) }
     print("Heartbeat: \(started.count) run(s)")

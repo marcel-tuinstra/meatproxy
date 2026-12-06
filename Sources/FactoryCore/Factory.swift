@@ -9,7 +9,7 @@ import Foundation
 public enum FactoryContract {
     public static let name = "meatproxy-factory"
     /// the newest version this Meatproxy knows
-    public static let current = 7
+    public static let current = 8
     /// the first version with ideas (factory/ideas/)
     public static let ideas = 2
     /// the first version with your mandate (factory/mandate.yml), written by Meatproxy
@@ -22,6 +22,9 @@ public enum FactoryContract {
     public static let devopsTodos = 6
     /// the first version with screenshots on a workstream (`screenshots:` in its front matter)
     public static let screenshots = 7
+    /// the first version where a decision says in one plain line what the user does (`you:`), and where Meatproxy hands
+    /// a to-do for DevOps to the Server room on its own
+    public static let youLine = 8
 }
 
 /// Where a factory's bugs and stories come from (contract v4, D61): its Sentry project and its Tracker project. Meatproxy
@@ -249,6 +252,8 @@ public struct FactoryDecision: Identifiable, Sendable, Hashable {
     public var from: String?
     /// who it is for (v6): "devops" for work on shared infrastructure, which Meatproxy sends to the Server room's agent
     public var forWhom: String?
+    /// what the user does, in one plain line (`you:`, v8): "Approve: let DevOps pin the image on web-02"
+    public var you: String?
     /// every workstream it is about (`workstreams: [W-002, W-003]`, v5); at least `workstream` when that is set
     public var workstreams: [String]
     /// the file's path relative to the project folder, "factory/decisions/D-0001-….md"
@@ -275,6 +280,18 @@ public struct FactoryDecision: Identifiable, Sendable, Hashable {
     func with(_ change: (inout FactoryDecision) -> Void) -> FactoryDecision { var d = self; change(&d); return d }
     /// A to-do for the Server room's DevOps agent (v6, D86): Meatproxy can send it there.
     public var forDevOps: Bool { forWhom?.lowercased() == "devops" }
+
+    /// The one plain line a card leads with (v8): what the user does now. The agent's own `you:` line when it wrote one;
+    /// else, for a to-do, one from who it is for. A yes/no question without one is its own title: nil.
+    public func yourStep(devopsOn: Bool) -> String? {
+        if let you, !you.isEmpty { return you }
+        guard isTodo else { return nil }
+        if forDevOps {
+            return devopsOn ? "Send it to the DevOps agent: it does the steps."
+                            : "Switch on the DevOps agent so it can do this, or do the steps yourself."
+        }
+        return "Do the steps below, then press Done."
+    }
 
     /// The kind in plain words, as the question it asks you: what Needs you, ⌘K and the inspector show. The kind
     /// itself stays factory language (`ship`, `promote`) and only lives in the files.
@@ -544,7 +561,7 @@ public enum FactoryText {
                                answered: date(fm["answered"]), why: s["why"] ?? "", evidence: s["evidence"] ?? "",
                                onYes: s["on yes"] ?? "", onNo: s["on no"] ?? "", answer: s["answer"] ?? "", how: s["how"] ?? "",
                                from: optional(fm["from"]), workstreams: list(fm["workstreams"]), file: file)
-            .with { $0.forWhom = optional(fm["for"]); $0.target = optional(fm["target"]); $0.change = s["change"] ?? "" }
+            .with { $0.forWhom = optional(fm["for"]); $0.you = optional(fm["you"]); $0.target = optional(fm["target"]); $0.change = s["change"] ?? "" }
     }
 
     public static func idea(_ text: String, file: String) -> FactoryIdea? {

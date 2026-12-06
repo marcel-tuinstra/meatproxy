@@ -114,9 +114,11 @@ public final class HeartbeatRunner: @unchecked Sendable {
         keeps that item off; act on it first. In the briefing, ## Needs you lists only the open decisions, by id. \
         Work outside this project on shared infrastructure (CI runners, servers, the devops repository) is for the Server \
         room's DevOps agent (contract v6): file it as a to-do with for: devops, with ## Why and ## How written for that agent; \
-        Meatproxy sends it there when the user presses Send to DevOps. Never name a specific agent or tool for it; an open \
-        to-do of yours that still does, withdraw it and file it again with for: devops. When \
-        factory/contract.yml declares a version below 6, raise it to 6.
+        Meatproxy sends it there on its own when the DevOps agent is on, so it never waits for the user. Never name a specific \
+        agent or tool for it; an open to-do of yours that still does, withdraw it and file it again with for: devops. \
+        Give every decision a you: line in its front matter (contract v8): one plain sentence that says exactly what the user \
+        does ("Approve: …", "Run this one command: …", "Sign in to … and press Done"); Meatproxy shows it first. When \
+        factory/contract.yml declares a version below 8, raise it to 8.
         End the run with the briefing written. If questions are open, list them in your final message, numbered, each \
         answerable with yes or no.
         \(reason.prompt)
@@ -139,7 +141,9 @@ public final class HeartbeatRunner: @unchecked Sendable {
         yes/no question in decisions/ (the factory decision format): what is wrong, the evidence, and the exact action on yes.
         Mark each alert you looked at status: handled, with what you found and did under ## Agent. An alert with kind: request \
         is work a factory needs on shared infrastructure, sent by the user: do what the ops tool and the servers allow, and \
-        put the rest to the user as a question or a to-do with exact steps.
+        put the rest to the user as a question or a to-do with exact steps. Meatproxy hands requests to you on its own; the user \
+        has not read them. Every decision you file has a you: line: one plain sentence with exactly what the user does \
+        ("Approve: let DevOps …", "Run this one command: …", "Give DevOps access to …").
         Never ask the user in the journal's prose alone: what you need from them is an open decision, a yes/no question or, \
         for something only they can do, a to-do (kind: todo, with ## How); README.md has the format. A to-do is for the \
         user: never name an agent or tool to do it (who does code work is theirs to choose), and an open one of yours that \

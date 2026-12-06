@@ -147,8 +147,9 @@ public enum FactoryScaffold {
            (sign in, allow a permission, change a setting) is a to-do: a decision with `kind: todo` and `## How`.
            Never ask the user in the briefing's prose alone.
         6. A decision with `from: you` is the user's own release: act on it first, even where the mandate keeps
-           shipping off. Work on shared infrastructure (CI runners, servers) is a to-do with `for: devops`: the
-           user sends it to the Server room's DevOps agent.
+           shipping off. Work on shared infrastructure (CI runners, servers) is a to-do with `for: devops`:
+           Meatproxy hands it to the Server room's DevOps agent on its own. Give every decision a `you:` line:
+           one plain sentence with exactly what the user does.
         7. End with the briefing (`## Briefing`, `## Needs you` with only the open decisions, `## Delivered`).
 
         """

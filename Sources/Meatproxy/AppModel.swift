@@ -311,6 +311,7 @@ final class AppModel: ObservableObject {
                             id: D-0001
                             title: Prune Docker images older than a week on api-01?
                             kind: fix
+                            you: "Approve: let DevOps prune Docker images older than a week on api-01"
                             status: open
                             asked: \(ISO8601DateFormatter().string(from: Date().addingTimeInterval(-600)))
                             ---
@@ -500,6 +501,7 @@ final class AppModel: ObservableObject {
         world = withTeams(w).withUniqueNames()
         lastRead = w.now
         controller.show(world)
+        handOffDevOpsTodos(world)
         followNeedsYou()
         // the DevOps agent on the campus while its run goes, at the server of its latest ops action (D87)
         if !fixture, let st = devopsState {
@@ -708,6 +710,33 @@ final class AppModel: ObservableObject {
         refresh()
         if case .failure(let e) = result { return e.localizedDescription }
         return nil
+    }
+
+    /// to-dos on their way to the Server room, so a refresh during the write never files one twice
+    private var handingOff: Set<String> = []
+
+    /// Every open to-do for DevOps goes to the Server room's agent on its own (contract v8): it never waits in Needs you
+    /// for a press. Only while the agent is on and nothing is paused; the agent stays inside the ops tool and what each
+    /// server allows, and what it needs from you comes back as its own question.
+    private func handOffDevOpsTodos(_ w: World) {
+        guard !fixture, projectSettings.devops.enabled, !projectSettings.pauseAll else { return }
+        let due = w.projects.compactMap { p -> (name: String, root: String, decisions: [FactoryDecision])? in
+            guard let f = p.factory, p.id != World.opsID else { return nil }
+            let open = f.decisions.filter { $0.status == .open && $0.isTodo && $0.forDevOps && !handingOff.contains(f.root + "/" + $0.file) }
+            return open.isEmpty ? nil : (p.name, f.root, open)
+        }
+        guard !due.isEmpty else { return }
+        let keys = due.flatMap { f in f.decisions.map { f.root + "/" + $0.file } }
+        handingOff.formUnion(keys)
+        prepareEngineRoom()
+        Task {
+            let ids = await Task.detached(priority: .utility) { EngineRoom.handOff(due) }.value
+            if !ids.isEmpty { heartbeats.wake(EngineRoom.folder.path, .alert(ids)); beat() }
+            // one that could not be written stays held until the next launch (no retry loop); Send to DevOps still works
+            guard ids.count == keys.count else { status = "Could not hand a to-do to the DevOps agent; press Send to DevOps on it."; return }
+            handingOff.subtract(keys)
+            refresh()
+        }
     }
 
     /// A chat that lives in the Claude app (D83): bring that app to the front, where you answer it.
