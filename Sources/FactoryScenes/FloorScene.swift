@@ -213,13 +213,29 @@ public final class FloorScene: WorldScene {
             if g.maxY > free.maxY { g.origin.y = free.maxY - g.height }
             return g
         }
-        // how much of a plate at f would lie over plates already placed and over signs; a tip on another plate points
-        // at that plate, not at its person (6 Dec: Review's tip sat on Yara's plate), so that counts as fully covered
-        func clash(_ f: CGRect, tip: CGPoint) -> CGFloat {
+        // everyone's body on screen, and the head (its top part), which no plate may cover
+        let bodies = people.values.filter { !$0.node.isHidden && $0.node.alpha > 0.1 }.map { (p: $0, r: $0.node.frame) }
+        // how much of a plate at f would lie over plates already placed, signs and people's heads; a tip on another plate
+        // or on someone else points at them, not at its person, and so does a line from it across someone (6 Dec: Review's
+        // tip sat on Yara's plate, Elif's on Mira's head, Review's plate on Review)
+        func clash(_ f: CGRect, tip: CGPoint, home: CGPoint, of p: Person) -> CGFloat {
             var a: CGFloat = 0
             for r in placed + signs {
+                // (against the narrower of the two: a small sign under a wide plate counts)
                 let x = r.intersection(f)
-                if !x.isNull, x.width > 0.2 * f.width, x.height > 2 * px { a += x.width * x.height }
+                if !x.isNull, x.width > 0.2 * min(f.width, r.width), x.height > 2 * px { a += x.width * x.height }
+            }
+            for (q, b) in bodies {
+                let head = CGRect(x: b.minX, y: b.maxY - b.height * 0.45, width: b.width, height: b.height * 0.45)
+                let x = (q === p ? b : head).intersection(f)
+                if !x.isNull, x.width > 2 * px, x.height > 2 * px { a += 2 * x.width * x.height }
+                // (and just over their head, where their own plate's tip would hang)
+                if q !== p, CGRect(x: b.minX, y: b.minY, width: b.width, height: b.height * 1.4).contains(tip) { a += f.width * f.height }
+                // the line from the moved tip down to the head
+                if q !== p, hypot(tip.x - home.x, tip.y - home.y) > 3 * px,
+                   (1...9).contains(where: { k in let u = CGFloat(k) / 10; return b.insetBy(dx: b.width * 0.2, dy: 0).contains(CGPoint(x: tip.x + (home.x - tip.x) * u, y: tip.y + (home.y - tip.y) * u)) }) {
+                    a += 0.5 * f.width * f.height
+                }
             }
             for r in placed where r.insetBy(dx: -2 * px, dy: -2 * px).contains(tip) { a += f.width * f.height }
             return a
@@ -228,20 +244,31 @@ public final class FloorScene: WorldScene {
             var f = t.frame
             // where the tip hangs over the head, before any move
             let home = CGPoint(x: f.minX + f.width * t.anchorPoint.x, y: f.minY + f.height * t.anchorPoint.y)
-            if !p.walking {
-                // where it is, one step up, half a step to either side, or up and to a side; then a little further. A plate
-                // moved off its person points at them along a line, so it never reads as someone else's. The first clear
-                // place wins, else the least covered.
+            // the loud ones stay over their person, as said above (6 Dec: Ines's went far up, over Yara's face): at most a
+            // little to a side, off a room sign (Pax's wide plate hid ENTRANCE)
+            if !p.walking && loud(p) {
+                var best = f, least = CGFloat.infinity
+                for dx in [0, -0.2, 0.2, -0.35, 0.35] as [CGFloat] {
+                    let g = inside(f.offsetBy(dx: dx * f.width, dy: 0)), c = clash(g, tip: CGPoint(x: home.x + g.minX - f.minX, y: home.y + g.minY - f.minY), home: home, of: p)
+                    if c < least - 1 { least = c; best = g }
+                    if c == 0 { break }
+                }
+                f = best
+                t.position = CGPoint(x: f.minX + f.width * t.anchorPoint.x, y: f.minY + f.height * t.anchorPoint.y)
+            } else if !p.walking {
+                // where it is, one step up, half a step to either side, or up and to a side; then a little further; never
+                // down, onto its own person. A plate moved off its person points at them along a line, so it never reads
+                // as someone else's. The first clear place wins, else the least covered.
                 // A step up is the plate's own height, not its "!", cloud or ↩ above it (6 Dec: a sent-back plate went
                 // up twice its height, into the sky over the back wall).
                 let body = p.tagRect.height > 0 ? min(1, Self.plateBodyUnits / p.tagRect.height) : 1
                 let w = f.width, h = f.height * body + 2 * px
                 let moves: [CGPoint] = [.zero, CGPoint(x: 0, y: h), CGPoint(x: -0.6 * w, y: 0), CGPoint(x: 0.6 * w, y: 0),
                                         CGPoint(x: -0.6 * w, y: h), CGPoint(x: 0.6 * w, y: h), CGPoint(x: -1.1 * w, y: 0), CGPoint(x: 1.1 * w, y: 0),
-                                        CGPoint(x: 0, y: -h), CGPoint(x: -0.6 * w, y: -h), CGPoint(x: 0.6 * w, y: -h)]
+                                        CGPoint(x: -1.1 * w, y: h), CGPoint(x: 1.1 * w, y: h)]
                 var best = f, least = CGFloat.infinity
                 for m in moves {
-                    let g = inside(f.offsetBy(dx: m.x, dy: m.y)), c = clash(g, tip: CGPoint(x: home.x + g.minX - f.minX, y: home.y + g.minY - f.minY))
+                    let g = inside(f.offsetBy(dx: m.x, dy: m.y)), c = clash(g, tip: CGPoint(x: home.x + g.minX - f.minX, y: home.y + g.minY - f.minY), home: home, of: p)
                     if c < least - 1 { least = c; best = g }
                     if c == 0 { break }
                 }
@@ -500,7 +527,7 @@ public final class FloorScene: WorldScene {
             let n = self.place(SKTexture(cgImage: o.image), o.rect, z: state == "wait" || state == "stuck" ? 4002 : state == "done" || state == "free" ? 3999 : 4000)
             n.name = "tag:" + p.id
             // done and free plates are quiet by their paint, never see-through (the floor would show through the letters)
-            n.alpha = 1
+            n.alpha = self.arriving ? 0 : 1
             p.tagRect = o.rect
             // it hangs from its tip (the image's (0, 0)), so it can grow and shrink round it
             n.anchorPoint = CGPoint(x: -o.rect.minX / o.rect.width, y: o.rect.maxY / o.rect.height)
@@ -731,6 +758,7 @@ public final class FloorScene: WorldScene {
 
     public override func update(_ currentTime: TimeInterval) {
         let dt = lastTime == 0 ? 0 : min(0.1, (currentTime - lastTime) * WorldScene.timeScale); lastTime = currentTime
+        arrived()
         guard animationsEnabled else { return }
         clock += dt
         for p in people.values {
@@ -793,9 +821,18 @@ public final class FloorScene: WorldScene {
     func arrive() {
         cam.setScale(homeScale * 1.35); cam.position = homeCenter
         goHome(duration: 0.6)
-        // the plates come in once the camera is home: zooming, they keep their size on screen, so the room round them is
-        // smaller and they shuffle aside and back (6 Dec)
-        for p in people.values { for n in [p.tag, p.leader].compactMap({ $0 }) { n.alpha = 0; n.run(.sequence([.wait(forDuration: 0.6), .fadeIn(withDuration: 0.25)])) } }
+        // the plates come in once the camera is home (update() sees it land): zooming, they keep their size on screen,
+        // so the room round them is smaller and they would shuffle aside and back (6 Dec)
+        arriving = true
+        for p in people.values { for n in [p.tag, p.leader].compactMap({ $0 }) { n.removeAction(forKey: "in"); n.alpha = 0 } }
+    }
+    /// zooming in on arrival: the plates wait, hidden, until the camera is home
+    private var arriving = false
+    private func arrived() {
+        guard arriving, !cam.hasActions() else { return }
+        arriving = false
+        declutterPlates()
+        for p in people.values { for n in [p.tag, p.leader].compactMap({ $0 }) { n.run(.fadeIn(withDuration: 0.25), withKey: "in") } }
     }
 
     // MARK: selection

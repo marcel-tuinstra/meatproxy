@@ -107,6 +107,8 @@ public struct CampusLocals {
         var waited: Double = 0, started: Double = 0
         /// how long they have not got on (waiting for a van, for someone, round and round): too long, something else
         var stalled: Double = 0
+        /// how long someone else has stood over them on screen (6 Dec: a walker waiting at the kerb right in front of one)
+        var covered: Double = 0
         public let phase: Double
         var rng: SeededRandom
     }
@@ -115,6 +117,8 @@ public struct CampusLocals {
     public static let gap: CGFloat = 0.6, seatedGap: CGFloat = 0.35
     /// how far apart two who talk stand
     public static let talkGap: CGFloat = 0.9
+    /// the room on screen (see screenRoom) under which two figures read as one
+    static let oneFigure: CGFloat = 0.8
 
     public let walk: CampusWalk
     let map: FloorWalkMap
@@ -296,6 +300,15 @@ public struct CampusLocals {
             if let v = people[k].visitor {
                 if people.indices.contains(v), isVisiting(v, k) { people[k].until = max(people[k].until, clock + 1); return }
                 people[k].visitor = nil
+            }
+            // someone else stays right over them on screen (waiting at the kerb in front of them, stopped behind them):
+            // the two read as one figure, so who stands about moves on (passing by is fine: that is over in a moment)
+            if people[k].mode == .stand, people[k].talk == nil {
+                let me = people[k].pos
+                let over = people.indices.contains { $0 != k && !people[$0].atSeat && Self.screenRoom(me, people[$0].pos) < Self.oneFigure }
+                    || walkers.contains { Self.screenRoom(me, $0) < Self.oneFigure }
+                people[k].covered = over ? people[k].covered + dt : 0
+                if people[k].covered > 2 { people[k].covered = 0; people[k].until = min(people[k].until, clock) }
             }
             guard people[k].talk == nil, clock >= people[k].until else { return }
             if people[k].mode == .sit {

@@ -24,6 +24,19 @@ extension CampusScene {
         skyMiddle = scenePoint(project(28, 22, CampusPlay.flockHeight))
         // the burner's flame, hidden until you fire it
         flame?.removeFromParent(); flame = nil
+        burnerGlow?.removeFromParent(); burnerGlow = nil
+        if artNight, let b = ambient.first(where: { $0.kind == "balloon" }), let at = art?.burner {
+            // a soft round of warm light round the burner, brightest in the middle
+            let g = SKNode()
+            for k in 0..<8 {
+                let r = 18 - CGFloat(k) * 2, a: CGFloat = 0.045
+                let c = SKShapeNode(circleOfRadius: r * px); c.fillColor = SKColor(red: 1, green: 0.6, blue: 0.23, alpha: a); c.strokeColor = .clear
+                c.blendMode = .add; g.addChild(c)
+            }
+            g.zPosition = b.z - 0.05; g.position = scenePoint(at)
+            content.addChild(g); burnerGlow = g
+            flameBase = g.position
+        }
         if let b = ambient.first(where: { $0.kind == "balloon" }), let at = art?.burner {
             let f = SKNode(), outer = SKShapeNode(path: Self.flamePath(w: 6 * px, h: 16 * px)), inner = SKShapeNode(path: Self.flamePath(w: 3 * px, h: 9 * px))
             outer.fillColor = SKColor(red: 1, green: 0.55, blue: 0.16, alpha: 0.95); outer.strokeColor = .clear

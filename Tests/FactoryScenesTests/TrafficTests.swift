@@ -102,6 +102,17 @@ struct TrafficTests {
         #expect(Traffic.keys([waiting, far], boxes: []) == [Traffic.key(waiting, boxes: []), Traffic.key(far, boxes: [])])
     }
 
+    /// 6 Dec (Henk): someone on foot beside a van's near half flipped in front of it for a frame. People are sorted against
+    /// the vans too: under one in front of them, over one they stand in front of, as they were when apart.
+    @MainActor @Test func someoneOnFootIsSortedAgainstTheVans() {
+        let scene = CampusScene(size: CGSize(width: 1200, height: 800))
+        let van = alongI(at: 10)                                       // i 8.4–11.6, j 21.22–22.78
+        scene.carKeys = [(van.box, 40)]
+        #expect(scene.besideVans(CGPoint(x: 11, y: 20.8), z: 500) < 400)   // on the kerb behind it
+        #expect(scene.besideVans(CGPoint(x: 11, y: 23.2), z: 300) > 400)   // in the road in front of it
+        #expect(scene.besideVans(CGPoint(x: 20, y: 20.8), z: 123) == 123)   // far along the road: their own key
+    }
+
     @Test func someoneOnFootWaitsForAVanAndNeverWalksIntoIt() {
         let t = Traffic([alongI(at: 20)])                     // the van spans i 18.4–21.6, j 21.22–22.78
         // at the kerb, about to step into its side: wait
