@@ -1,6 +1,9 @@
 #!/bin/bash
 # Builds Meatproxy.app (D54): the executable, its resources in Contents/Resources, the brand icon as AppIcon.icns, an
-# Info.plist with the bundle id dev.tuinstra.meatproxy, and an ad-hoc signature (for this Mac; not notarised).
+# Info.plist with the bundle id dev.tuinstra.meatproxy, and a signature (for this Mac; not notarised): your Apple
+# Development certificate when the login keychain has one, so every build is the same app to macOS and the Keychain
+# keeps trusting it with the saved tokens (an ad-hoc signature changes with every build, and macOS then asks for your
+# password once per token after each install). Without a certificate, or with MEATPROXY_SIGN=-, it signs ad hoc.
 # Usage: scripts/make-app.sh [release|debug]   → build/Meatproxy.app, then installed in /Applications
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -43,8 +46,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-codesign --force --deep --sign - "$app" >/dev/null
-echo "$app ($version)"
+identity="${MEATPROXY_SIGN:-$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p' | head -1)}"
+codesign --force --deep --sign "${identity:--}" "$app" >/dev/null
+echo "$app ($version, signed ${identity:-ad hoc})"
 
 # install it in /Applications, so Spotlight, Launchpad and the Dock find it; MEATPROXY_INSTALL=0 only builds.
 # A running copy from /Applications is quit first and opened again afterwards.
