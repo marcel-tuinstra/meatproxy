@@ -313,12 +313,12 @@ proposal, so the CEO asks no yes for them. The CEO:
 
 ### Ideas of the CEO's own
 
-Unless the mandate's `propose` is `off`, the first run of a day that nothing urgent started (the
-schedule, a caught-up beat or Run now) is also an **idea round**. Its prompt asks for at least one
-and at most `proposals_per_run` new things the product could do: no fixes, updates or clean-ups, and
-also when the rest of the queue waits. Each becomes a workstream in `plan` with `type: feature` and
-`source: ceo`; with `propose: ask` it gets an open `plan` decision too. Ideas that still wait for your
-answer (`ask`) or to be built (`notify`) count towards that number, so they do not pile up.
+Unless the mandate's `propose` is `off`, every run that nothing urgent started (the schedule, a
+caught-up beat or Run now) may put forward one idea when an obvious one stands out: something new the
+product could do, no fix, update or clean-up, also when the rest of the queue waits. It becomes a
+workstream in `plan` with `type: feature` and `source: ceo`; with `propose: ask` it gets an open `plan`
+decision too. At most `proposals_per_run` wait at once, for your answer (`ask`) or to be built
+(`notify`): with that many waiting, the prompt says nothing about ideas.
 
 ## The heartbeat run
 

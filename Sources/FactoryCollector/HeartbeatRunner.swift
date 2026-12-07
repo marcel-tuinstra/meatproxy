@@ -87,44 +87,35 @@ public final class HeartbeatRunner: @unchecked Sendable {
                 + (model.map { ["-m", $0] } ?? []) + (effort.map { ["-c", "model_reasoning_effort=\"\($0)\""] } ?? []) + [r.prompt]
     }
 
-    /// How many ideas of its own this run asks the CEO for (0: none): one round a day, on a run that nothing urgent
-    /// started, as far as the mandate leaves room. A factory's playbook tends to leave ideas for when the queue is empty,
-    /// which it never is.
-    static func ideaRound(_ factory: Factory, reason: WakeReason, last: Date?, now: Date, calendar: Calendar = .current) -> Int {
-        guard reason.leavesRoomForIdeas, last.map({ !calendar.isDate($0, inSameDayAs: now) }) ?? true else { return 0 }
-        return factory.ideaRoom
-    }
-
-    /// What the CEO is told on a run with an idea round.
-    static func ideaPrompt(_ count: Int, _ mandate: FactoryMandate) -> String {
+    /// What the CEO is told about ideas of its own, on a run nothing urgent started and as far as the mandate leaves room;
+    /// empty otherwise. A playbook tends to keep ideas for when the queue is empty, which it never is.
+    static func ideaPrompt(_ factory: Factory, reason: WakeReason) -> String {
+        guard reason.leavesRoomForIdeas, factory.ideaRoom > 0, let mandate = factory.mandate else { return "" }
         let put = mandate.mode(.propose) == .ask
             ? "with an open plan decision for it in factory/decisions/, so the user says yes or no"
             : "and name it in the briefing (the mandate says notify: no question first)"
         return """
 
-        This run is today's idea round: the user wants more ideas of your own. After the work above, think of \(count == 1 ? "one new thing" : "one to \(count) new things") \
-        this product could do for the people who use it. A bug fix, an update, CI or a clean-up is not an idea. Look at \
-        what the product does now, where its users get stuck or drop off, what comparable products do, and the direction \
-        its documents give; with more than one, make one small and one bolder. Let the product helper do this when your team \
-        has one, otherwise do it yourself: thinking up ideas is the CEO's own work, also for an orchestrator. \
-        Proposing is not building, so do it even when work waits, pushes or releases are on hold, or the playbook says to \
-        propose only when there is room. The charter's boundary and its limit on open questions do hold. Read the \
-        decisions and dropped workstreams first: never repeat one the user said no to.
-        Write each as a workstream in phase plan with type: feature and source: ceo, \(put). Say what the user will see, \
-        why it is worth having and how big it is, in plain words. Is there really nothing good? Then say in the briefing \
-        what you considered and why it fell short.
+        The user likes ideas of your own. After the work above, ask yourself whether an obvious one stands out from what \
+        you know of the product and saw on this run: something new it could do for the people who use it. A bug fix, an \
+        update, CI or a clean-up is not an idea. If one stands out, put it forward now, one a run; if not, leave it and do \
+        not go digging. Proposing is not building, so work that waits, pushes or releases on hold, or a playbook that \
+        proposes only when there is room are no reason to hold it back, and an orchestrator may think it up itself. The \
+        charter's boundary and its limit on open questions do hold. Never repeat an idea that was made before, whatever \
+        the answer.
+        Write it as a workstream in phase plan with type: feature and source: ceo, \(put). Say what the user will see, \
+        why it is worth having and how big it is, in plain words.
         """
     }
 
-    /// The CEO's prompt: the same playbook the factory's files describe, and why it woke. `ideas`: see `ideaRound`.
-    public static func prompt(root: String, name: String, reason: WakeReason, ideas: Int = 0) -> String {
+    /// The CEO's prompt: the same playbook the factory's files describe, and why it woke.
+    public static func prompt(root: String, name: String, reason: WakeReason) -> String {
         if EngineRoom.isFolder(root) { return opsPrompt(root: root, reason: reason) }
         if MineRoom.isFolder(root) { return MineRoom.request(root: root, heartbeat: MineSettings().heartbeat, reason: reason).prompt }
         // what an earlier run wrote that Meatproxy cannot read: the CEO repairs its own files
         let factory = FactoryFinder.read(root: root)
         let repair = factory.problems.isEmpty ? "" : "\nMeatproxy cannot read these files of yours, so the user does not see them; repair them first: "
             + factory.problems.map { "\($0): \(factory.problemWhy[$0] ?? "not in the format above")" }.joined(separator: "; ") + "."
-        let round = ideas > 0 ? factory.mandate.map { ideaPrompt(ideas, $0) } ?? "" : ""
         return """
         You are the CEO of the \(name) Dark Software Factory. Meatproxy's heartbeat started this run; nobody is watching it.
         This factory follows the Meatproxy factory contract (meatproxy-factory, the version in factory/contract.yml; \
@@ -154,7 +145,7 @@ public final class HeartbeatRunner: @unchecked Sendable {
         does ("Approve: …", "Run this one command: …", "Sign in to … and press Done"); Meatproxy shows it first. When \
         factory/contract.yml declares a version below 8, raise it to 8.
         Meatproxy reads your files by these exact field names; a file without a required one it cannot show:
-        \(FactoryContract.formats)\(repair)\(round)
+        \(FactoryContract.formats)\(repair)\(ideaPrompt(factory, reason: reason))
         End the run with the briefing written. If questions are open, list them in your final message, numbered, each \
         answerable with yes or no.
         \(reason.prompt)
@@ -214,8 +205,6 @@ public final class HeartbeatRunner: @unchecked Sendable {
 
     private struct State: Codable {
         var runs: [HeartbeatRun] = []; var ciSeen: [String: Int] = [:]; var since: Date?; var hold: String?; var skipped: Date?
-        /// the last run with an idea round that ended well
-        var ideas: Date?
         init() {}
         // tolerant: a field added later, or left out, has its default
         init(from d: Decoder) throws {
@@ -225,7 +214,6 @@ public final class HeartbeatRunner: @unchecked Sendable {
             since = try c.decodeIfPresent(Date.self, forKey: .since)
             hold = try c.decodeIfPresent(String.self, forKey: .hold)
             skipped = try c.decodeIfPresent(Date.self, forKey: .skipped)
-            ideas = try c.decodeIfPresent(Date.self, forKey: .ideas)
         }
     }
 
@@ -378,10 +366,8 @@ public final class HeartbeatRunner: @unchecked Sendable {
         // a dig in the mine reads only its own folder and answers in JSON (see MineRoom)
         let mine = MineRoom.isFolder(root)
         if mine { run.warning = nil }
-        let ideas = mine || EngineRoom.isFolder(root) ? 0
-            : Self.ideaRound(FactoryFinder.read(root: root), reason: reason, last: state.ideas, now: now)
         let request = mine ? MineRoom.request(root: root, heartbeat: heartbeat, reason: reason)
-            : Request(runtime: heartbeat.runtime, prompt: Self.prompt(root: root, name: name, reason: reason, ideas: ideas),
+            : Request(runtime: heartbeat.runtime, prompt: Self.prompt(root: root, name: name, reason: reason),
                       maxTurns: heartbeat.maxTurns, settings: allowlist, network: EngineRoom.isFolder(root),
                       model: pick.model, effort: pick.effort)
         guard let launch = resolve(request) else {
@@ -446,7 +432,6 @@ public final class HeartbeatRunner: @unchecked Sendable {
                 }
             }
             if let k = s.runs.lastIndex(where: { $0.started == now }) { s.runs[k] = run } else { s.runs.append(run) }
-            if ideas > 0, run.outcome == .ok { s.ideas = now }
             self.writeState(root, s)
             self.running[root] = nil
             self.releaseLock(root)

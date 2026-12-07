@@ -834,7 +834,7 @@ private struct AutonomyEditor: View {
             editRow("Briefing in") {
                 LiftedSegments(items: [.init(id: "en", title: "English"), .init(id: "nl", title: "Dutch")], selected: m.briefingLanguage, size: .s) { v in set { $0.briefingLanguage = v } }
             }
-            editRow("Own ideas a day") {
+            editRow("Own ideas waiting, at most") {
                 LiftedSegments(items: [1, 2, 3].map { .init(id: $0, title: "\($0)") }, selected: m.proposalsPerRun, size: .s) { v in set { $0.proposalsPerRun = v } }
             }
             editRow("PR size") {
