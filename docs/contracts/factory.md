@@ -235,7 +235,7 @@ ships nothing.
 level: hybrid            # assistant | hybrid | dark | custom
 role: orchestrator       # orchestrator (delegates all work) | hands-on (may do small things itself)
 items:                   # ask: a yes/no question first · notify: do it, say so in the briefing · off: never on its own (a release the user starts, from: you, still goes)
-  propose: ask           # come up with ideas of its own: product improvements, new workstreams
+  propose: ask           # come up with ideas of its own: new things the product could do, whatever waits in the queue
   bugs: notify           # pick up Sentry and CI bugs
   dependencies: notify   # dependency and security updates
   prs: notify            # open and merge its own PRs, after an independent test
@@ -310,6 +310,15 @@ proposal, so the CEO asks no yes for them. The CEO:
   under `## CEO`; the gates after planning (ship, store, spend) follow the mandate as always;
 - declines an idea only when it is outside the factory's charter or already done, with the
   reason under `## CEO`.
+
+### Ideas of the CEO's own
+
+Unless the mandate's `propose` is `off`, every run that nothing urgent started (the schedule, a
+caught-up beat or Run now) may put forward one idea when an obvious one stands out: something new the
+product could do, no fix, update or clean-up, also when the rest of the queue waits. It becomes a
+workstream in `plan` with `type: feature` and `source: ceo`; with `propose: ask` it gets an open `plan`
+decision too. At most `proposals_per_run` wait at once, for your answer (`ask`) or to be built
+(`notify`): with that many waiting, the prompt says nothing about ideas.
 
 ## The heartbeat run
 

@@ -159,6 +159,14 @@ public enum WakeReason: Codable, Equatable, Sendable {
         }
     }
 
+    /// Whether the CEO has time for ideas of its own: not when something you did or something broken woke it.
+    public var leavesRoomForIdeas: Bool {
+        switch self {
+        case .schedule, .caughtUp, .runNow: true
+        case .answered, .idea, .ciFailed, .alert, .sentry, .tracker: false
+        }
+    }
+
     /// What the CEO is told about why it woke, at the end of its prompt.
     public var prompt: String {
         switch self {

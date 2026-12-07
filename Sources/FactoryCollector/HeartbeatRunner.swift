@@ -87,6 +87,27 @@ public final class HeartbeatRunner: @unchecked Sendable {
                 + (model.map { ["-m", $0] } ?? []) + (effort.map { ["-c", "model_reasoning_effort=\"\($0)\""] } ?? []) + [r.prompt]
     }
 
+    /// What the CEO is told about ideas of its own, on a run nothing urgent started and as far as the mandate leaves room;
+    /// empty otherwise. A playbook tends to keep ideas for when the queue is empty, which it never is.
+    static func ideaPrompt(_ factory: Factory, reason: WakeReason) -> String {
+        guard reason.leavesRoomForIdeas, factory.ideaRoom > 0, let mandate = factory.mandate else { return "" }
+        let put = mandate.mode(.propose) == .ask
+            ? "with an open plan decision for it in factory/decisions/, so the user says yes or no"
+            : "and name it in the briefing (the mandate says notify: no question first)"
+        return """
+
+        The user likes ideas of your own. After the work above, ask yourself whether an obvious one stands out from what \
+        you know of the product and saw on this run: something new it could do for the people who use it. A bug fix, an \
+        update, CI or a clean-up is not an idea. If one stands out, put it forward now, one a run; if not, leave it and do \
+        not go digging. Proposing is not building, so work that waits, pushes or releases on hold, or a playbook that \
+        proposes only when there is room are no reason to hold it back, and an orchestrator may think it up itself. The \
+        charter's boundary and its limit on open questions do hold. Never repeat an idea that was made before, whatever \
+        the answer.
+        Write it as a workstream in phase plan with type: feature and source: ceo, \(put). Say what the user will see, \
+        why it is worth having and how big it is, in plain words.
+        """
+    }
+
     /// The CEO's prompt: the same playbook the factory's files describe, and why it woke.
     public static func prompt(root: String, name: String, reason: WakeReason) -> String {
         if EngineRoom.isFolder(root) { return opsPrompt(root: root, reason: reason) }
@@ -124,7 +145,7 @@ public final class HeartbeatRunner: @unchecked Sendable {
         does ("Approve: …", "Run this one command: …", "Sign in to … and press Done"); Meatproxy shows it first. When \
         factory/contract.yml declares a version below 8, raise it to 8.
         Meatproxy reads your files by these exact field names; a file without a required one it cannot show:
-        \(FactoryContract.formats)\(repair)
+        \(FactoryContract.formats)\(repair)\(ideaPrompt(factory, reason: reason))
         End the run with the briefing written. If questions are open, list them in your final message, numbered, each \
         answerable with yes or no.
         \(reason.prompt)

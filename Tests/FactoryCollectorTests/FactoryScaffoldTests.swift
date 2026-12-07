@@ -87,6 +87,36 @@ import FactoryCore
         let told = HeartbeatRunner.prompt(root: broken, name: "Pebble", reason: .runNow)
         #expect(told.contains("cannot read") && told.contains("W-001-a.md: no phase:"))
     }
+
+    /// 7 Dec: a CEO whose queue waits for weeks never came up with anything. Every ordinary run may now, queue or not.
+    @Test func anOrdinaryRunMayPutForwardAnIdea() throws {
+        func told(_ propose: String, _ more: [String: String] = [:], _ reason: WakeReason = .schedule(Date())) throws -> String {
+            let root = try tempProject(more.merging([
+                "factory/mandate.yml": "level: custom\nitems:\n  propose: \(propose)\npreferences:\n  proposals_per_run: 1\n"]) { a, _ in a })
+            return HeartbeatRunner.prompt(root: root, name: "Pebble", reason: reason)
+        }
+        let idea = "ideas of your own", asks = "with an open plan decision"
+        let waits = ["factory/workstreams/W-001-a.md": "---\nid: W-001\ntitle: A\nphase: plan\nsource: ceo\n---\n"]
+        func question(_ status: String) -> [String: String] {
+            ["factory/decisions/D-0001-a.md": "---\nid: D-0001\ntitle: Build A?\nkind: plan\nstatus: \(status)\n---\n"]
+        }
+        // approved work that waits takes no room; a question that waits for you does, an answered one does not
+        #expect(try told("ask", waits).contains(idea))
+        #expect(try told("ask", question("yes")).contains(asks))
+        #expect(try !told("ask", question("open")).contains(idea))
+        // without a question first, its own ideas that still have to be built take the room
+        let notify = try told("notify")
+        #expect(notify.contains(idea) && !notify.contains(asks))
+        #expect(try !told("notify", waits).contains(idea))
+        // never when it is off, the factory is stopped or there is no mandate
+        #expect(try !told("off").contains(idea))
+        #expect(try !told("ask", ["factory/autonomy.yml": "STOP\nlevel: assistant\n"]).contains(idea))
+        #expect(!HeartbeatRunner.prompt(root: try tempProject(), name: "Pebble", reason: .runNow).contains(idea))
+        // and not on a run that something else started
+        #expect(try told("ask", [:], .runNow).contains(idea))
+        #expect(try !told("ask", [:], .answered(["D-0001"])).contains(idea))
+        #expect(try !told("ask", [:], .sentry(["APP-1"])).contains(idea))
+    }
 }
 
 /// What the CEO can really do: the project's allowlist, not the mandate, is the lock.
