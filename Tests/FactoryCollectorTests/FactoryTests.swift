@@ -108,6 +108,30 @@ struct FactoryTests {
         #expect(Set(f.problems) == ["D-0009-broken.md", "W-009-broken.md"])
     }
 
+    /// 7 Dec: a new factory's CEO wrote `status: plan` on its first workstream, and nothing said what was wrong with it.
+    @Test func aBrokenFileSaysWhatIsMissing() {
+        let f = FactoryText.factory(root: "/demo/x", files: [
+            "factory/decisions/D-0009-a.md": "no front matter here",
+            "factory/decisions/D-0010-b.md": "---\nid: D-0010\nstatus: open\n---\n",
+            "factory/workstreams/W-001-c.md": "---\nid: W-001\ntitle: Unknown kinds\nstatus: plan\n---\n",
+            "factory/workstreams/W-009-d.md": "---\nid: W-009\ntitle: X\nphase: sideways\n---\n",
+        ])
+        #expect(f.problemWhy["D-0009-a.md"] == "no front matter between --- lines")
+        #expect(f.problemWhy["D-0010-b.md"] == "no title:")
+        #expect(f.problemWhy["W-001-c.md"] == "no phase: (plan, build, test, ship, done or dropped)")
+        #expect(f.problemWhy["W-009-d.md"] == "phase: is not plan, build, test, ship, done or dropped")
+    }
+
+    /// 7 Dec: a to-do's steps showed the fence's "json" as a word, and the file's own line breaks in the middle of sentences.
+    @Test func proseJoinsWrappedLinesAndKeepsCodeApart() {
+        let p = FactoryText.prose("Add these to the\nallowlist:\n\n1. Open `a.json`.\n2. Add:\n\n   ```json\n   \"x\",\n     \"y_z\"\n   ```\n\n   (or keep it\n   as it is.)\n3. Press **Done**.")
+        #expect(p == [.text("Add these to the allowlist:\n\n1. Open a.json.\n2. Add:"), .code("\"x\",\n  \"y_z\""), .text("(or keep it as it is.)\n3. Press Done.")])
+        #expect(FactoryText.prose("One.\n- a\n  b\n- c") == [.text("One.\n- a b\n- c")])
+        // a fence that never closes still shows what is in it
+        #expect(FactoryText.prose("Run:\n```\nls") == [.text("Run:"), .code("ls")])
+        #expect(FactoryText.prose("  ").isEmpty)
+    }
+
     @Test func aHashInATitleIsNotAComment() {
         #expect(FactoryText.value(" Support C# input?   # the question") == "Support C# input?")
         #expect(FactoryText.value(" \"Quoted: yes\"") == "Quoted: yes")

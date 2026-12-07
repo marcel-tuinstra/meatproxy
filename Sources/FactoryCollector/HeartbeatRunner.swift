@@ -91,6 +91,10 @@ public final class HeartbeatRunner: @unchecked Sendable {
     public static func prompt(root: String, name: String, reason: WakeReason) -> String {
         if EngineRoom.isFolder(root) { return opsPrompt(root: root, reason: reason) }
         if MineRoom.isFolder(root) { return MineRoom.request(root: root, heartbeat: MineSettings().heartbeat, reason: reason).prompt }
+        // what an earlier run wrote that Meatproxy cannot read: the CEO repairs its own files
+        let factory = FactoryFinder.read(root: root)
+        let repair = factory.problems.isEmpty ? "" : "\nMeatproxy cannot read these files of yours, so the user does not see them; repair them first: "
+            + factory.problems.map { "\($0): \(factory.problemWhy[$0] ?? "not in the format above")" }.joined(separator: "; ") + "."
         return """
         You are the CEO of the \(name) Dark Software Factory. Meatproxy's heartbeat started this run; nobody is watching it.
         This factory follows the Meatproxy factory contract (meatproxy-factory, the version in factory/contract.yml; \
@@ -119,6 +123,8 @@ public final class HeartbeatRunner: @unchecked Sendable {
         Give every decision a you: line in its front matter (contract v8): one plain sentence that says exactly what the user \
         does ("Approve: …", "Run this one command: …", "Sign in to … and press Done"); Meatproxy shows it first. When \
         factory/contract.yml declares a version below 8, raise it to 8.
+        Meatproxy reads your files by these exact field names; a file without a required one it cannot show:
+        \(FactoryContract.formats)\(repair)
         End the run with the briefing written. If questions are open, list them in your final message, numbered, each \
         answerable with yes or no.
         \(reason.prompt)

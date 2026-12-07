@@ -64,6 +64,27 @@ public enum FactoryScaffold {
 
     /// The project's test and build commands, from the files at its root (or in code/<repo>/).
     public static func testCommands(_ root: String) -> [String] {
+        let own = commands(in: root)
+        if !own.isEmpty { return own }
+        // a project folder around its repositories: code/<repo>/, and the packages up to two folders into one
+        let fm = FileManager.default
+        func folders(_ dir: String) -> [String] {
+            ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).sorted()
+                .filter { !$0.hasPrefix(".") && !["node_modules", "vendor", "Pods", "build", "dist"].contains($0) }
+                .map { (dir as NSString).appendingPathComponent($0) }
+                .filter { var d: ObjCBool = false; return fm.fileExists(atPath: $0, isDirectory: &d) && d.boolValue }
+        }
+        var level = folders((root as NSString).appendingPathComponent("code"))
+        for _ in 0..<3 {
+            var found: [String] = []
+            for c in level.flatMap({ commands(in: $0) }) where !found.contains(c) { found.append(c) }
+            if !found.isEmpty { return found }
+            level = level.flatMap(folders)
+        }
+        return []
+    }
+
+    private static func commands(in root: String) -> [String] {
         let fm = FileManager.default
         func has(_ f: String) -> Bool { fm.fileExists(atPath: (root as NSString).appendingPathComponent(f)) }
         if has("Package.swift") { return ["swift test", "swift build"] }
@@ -120,6 +141,12 @@ public enum FactoryScaffold {
         - `CEO.md`: the playbook for one run.
         - `mandate.yml`: what the CEO may do on its own. Meatproxy writes it; the CEO follows it.
         - `decisions/`, `workstreams/`, `ideas/`, `briefings/`: the queue, the work, the user's ideas, one briefing per run.
+
+        ## The files, exactly
+
+        Meatproxy reads them by these field names; a file without a required one it cannot show.
+
+        \(FactoryContract.formats)
 
         The contract between this folder and Meatproxy is `meatproxy-factory` v\(FactoryContract.current):
         https://github.com/marcel-tuinstra/meatproxy/blob/main/docs/contracts/factory.md
