@@ -25,6 +25,22 @@ public enum FactoryContract {
     /// the first version where a decision says in one plain line what the user does (`you:`), and where Meatproxy hands
     /// a to-do for DevOps to the Server room on its own
     public static let youLine = 8
+
+    /// The files' exact formats, for the CEO: in a new factory's README and in every run's prompt (an older factory's
+    /// README is its own and has none). The whole contract is docs/contracts/factory.md.
+    public static let formats = """
+    - Workstream, `factory/workstreams/W-NNN-<slug>.md`. Front matter, required: `id`, `title`, `phase` (plan | build |
+      test | ship | done | dropped; the field is `phase`, not `status`). Optional: `type` (feature | bug | chore), `source`,
+      `branch`, `pr`, `release`, `opened`, `updated`, `decisions: [D-NNNN]`, `screenshots`. Then `## Goal`,
+      `## Acceptance criteria`, `## Out of scope` and `## Log` with lines like `- 2026-11-12 plan: proposed`.
+    - Decision, `factory/decisions/D-NNNN-<slug>.md`. Front matter, required: `id`, `title`, `status` (you write open,
+      withdrawn or expired; the user's yes or no comes from Meatproxy). Also `kind` (plan | ship | store | promote | stop |
+      other | todo), `you`, `asked` (ISO 8601 with offset), `answered: null`; optional `gate`, `workstream`, `for`. Then
+      `## Why`, `## How` (a to-do) or `## Evidence`, `## On yes` and `## On no` (a question), and an empty `## Answer`.
+    - Idea, `factory/ideas/I-NNNN-<slug>.md`, written by Meatproxy: you only set `status` (new | taken | declined) and
+      `workstream`, and reply under `## CEO`.
+    - Briefing, `factory/briefings/YYYY-MM-DD.md`, a second run that day `-2`: `## Briefing`, `## Needs you`, `## Delivered`.
+    """
 }
 
 /// Where a factory's bugs and stories come from (contract v4, D61): its Sentry project and its Tracker project. Meatproxy
@@ -73,6 +89,8 @@ public struct Factory: Sendable, Hashable {
     public var newerContract: Bool { contractVersion > FactoryContract.current }
     /// files that could not be read, by name, so the HUD can say so instead of hiding them
     public var problems: [String]
+    /// what is wrong with each of them, by name
+    public var problemWhy: [String: String] = [:]
 
     public init(root: String, briefing: Briefing? = nil, workstreams: [Workstream] = [], decisions: [FactoryDecision] = [],
                 autonomy: Autonomy? = nil, problems: [String] = []) {
@@ -370,16 +388,19 @@ public enum FactoryText {
         for (path, text) in files.sorted(by: { $0.key < $1.key }) {
             let name = (path as NSString).lastPathComponent
             if path.hasPrefix("factory/decisions/") && name.hasPrefix("D-") && name.hasSuffix(".md") {
-                if let d = decision(text, file: path) { f.decisions.append(d) } else { f.problems.append(name) }
+                if let d = decision(text, file: path) { f.decisions.append(d) }
+                else { f.problems.append(name); f.problemWhy[name] = whyUnreadable(text, field: "status", of: DecisionStatus.allCases.map(\.rawValue)) }
             } else if path.hasPrefix("factory/workstreams/") && name.hasPrefix("W-") && name.hasSuffix(".md") {
-                if let w = workstream(text) { f.workstreams.append(w) } else { f.problems.append(name) }
+                if let w = workstream(text) { f.workstreams.append(w) }
+                else { f.problems.append(name); f.problemWhy[name] = whyUnreadable(text, field: "phase", of: WorkPhase.allCases.map(\.rawValue)) }
             } else if path.hasPrefix("factory/ideas/") && name.hasPrefix("I-") && name.hasSuffix(".md") {
-                if let i = idea(text, file: path) { f.ideas.append(i) } else { f.problems.append(name) }
+                if let i = idea(text, file: path) { f.ideas.append(i) }
+                else { f.problems.append(name); f.problemWhy[name] = whyUnreadable(text, field: "status", of: ["new", "taken", "declined"]) }
             } else if path == "factory/mandate.yml" {
                 f.mandate = FactoryMandate.parse(text)
             } else if path == "factory/contract.yml" {
                 f.contract = contract(text)
-                if f.contract == nil { f.problems.append(name) } else { f.sources = sources(text) }
+                if f.contract == nil { f.problems.append(name); f.problemWhy[name] = "no contract: \(FactoryContract.name) with a version:" } else { f.sources = sources(text) }
             } else if path == "factory/autonomy.yml" {
                 f.autonomy = autonomy(text)
             }
@@ -409,6 +430,14 @@ public enum FactoryText {
 
     /// The `---` block at the top as key → raw value (comments and quotes stripped), and the body after it.
     /// Nil when there is no front matter.
+    /// What a file lacks that it could not be read: its front matter, a required field, or a known value in one.
+    static func whyUnreadable(_ text: String, field: String, of values: [String]) -> String {
+        guard let (fm, _) = frontMatter(text) else { return "no front matter between --- lines" }
+        for k in ["id", "title"] where optional(fm[k]) == nil { return "no \(k):" }
+        let known = values.dropLast().joined(separator: ", ") + " or " + (values.last ?? "")
+        return optional(fm[field]) == nil ? "no \(field): (\(known))" : "\(field): is not \(known)"
+    }
+
     public static func frontMatter(_ text: String) -> (fields: [String: String], body: String)? {
         let lines = text.components(separatedBy: "\n")
         guard let first = lines.firstIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
@@ -517,6 +546,37 @@ public enum FactoryText {
             rest = after[close.upperBound...]
         }
         return out + unemphasised(rest)
+    }
+
+    /// A piece of a section as the HUD shows it: sentences, or a block of code to copy.
+    public enum ProsePiece: Equatable, Sendable { case text(String), code(String) }
+
+    /// A section's Markdown as pieces: the file's own line breaks inside a sentence go (a blank line or a list item starts
+    /// a new one), and what stands between ``` fences is code, as it is, without the fence and its indent.
+    public static func prose(_ s: String) -> [ProsePiece] {
+        var out: [ProsePiece] = [], lines: [String] = [], code: [String]?, joins = false
+        func flushText() {
+            let t = plain(lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+            if !t.isEmpty { out.append(.text(t)) }
+            lines = []; joins = false
+        }
+        func flushCode(_ c: [String]) {
+            let indent = c.filter { !$0.allSatisfy(\.isWhitespace) }.map { $0.prefix { $0 == " " }.count }.min() ?? 0
+            let t = c.map { String($0.dropFirst(min(indent, $0.prefix { $0 == " " }.count))) }.joined(separator: "\n").trimmingCharacters(in: .newlines)
+            if !t.isEmpty { out.append(.code(t)) }
+        }
+        for raw in s.components(separatedBy: .newlines) {
+            let l = raw.trimmingCharacters(in: .whitespaces)
+            if l.hasPrefix("```") {
+                if let c = code { flushCode(c); code = nil } else { flushText(); code = [] }
+            } else if code != nil { code?.append(raw) }
+            else if l.isEmpty { lines.append(""); joins = false }
+            else if joins, l.range(of: #"^([-*+]|\d+[.)])\s"#, options: .regularExpression) == nil, !l.hasPrefix("#"), !l.hasPrefix("|") {
+                lines[lines.count - 1] += " " + l
+            } else { lines.append(l); joins = !l.hasPrefix("#") && !l.hasPrefix("|") }
+        }
+        if let c = code { flushCode(c) } else { flushText() }
+        return out
     }
 
     /// Emphasis markers at the edge of a word go; `*` and `_` inside one (snake_case, a*b) stay.

@@ -63,6 +63,30 @@ import FactoryCore
         #expect(FactoryScaffold.testCommands(try tempProject(["pyproject.toml": ""])) == ["pytest"])
         #expect(FactoryScaffold.testCommands(try tempProject([:])).isEmpty)
     }
+
+    /// 7 Dec: a project folder with its repository in code/<repo>/ got an allowlist without its tests.
+    @Test func theTestCommandIsFoundInsideARepository() throws {
+        #expect(FactoryScaffold.testCommands(try tempProject(["code/pebble/package.json": "{}"])) == ["npm test", "npm run build"])
+        #expect(FactoryScaffold.testCommands(try tempProject(["code/pebble/Packages/Kit/Package.swift": "", "code/pebble/hub/Package.swift": ""])) == ["swift test", "swift build"])
+        // more than one kind: all of them; the root's own file still decides alone
+        #expect(FactoryScaffold.testCommands(try tempProject(["code/app/Package.swift": "", "code/web/package.json": "{}"])) == ["swift test", "swift build", "npm test", "npm run build"])
+        #expect(FactoryScaffold.testCommands(try tempProject(["go.mod": "", "code/web/package.json": "{}"])) == ["go test", "go build"])
+        // not what was only fetched or built
+        #expect(FactoryScaffold.testCommands(try tempProject(["code/web/node_modules/x/package.json": "{}", "code/app/.build/Package.swift": ""])).isEmpty)
+    }
+
+    /// The CEO knows the files' formats without the web, in its own folder and in every run's prompt; what it wrote that
+    /// Meatproxy cannot read, it is told to repair.
+    @Test func theCEOIsToldTheFormatsAndWhatToRepair() throws {
+        let readme = try #require(FactoryScaffold.plan(root: try tempProject(), name: "Pebble").first { $0.path == "factory/README.md" })
+        #expect(readme.text.contains(FactoryContract.formats))
+        let fine = try tempProject(["factory/workstreams/W-001-a.md": "---\nid: W-001\ntitle: A\nphase: plan\n---\n"])
+        let ok = HeartbeatRunner.prompt(root: fine, name: "Pebble", reason: .runNow)
+        #expect(ok.contains(FactoryContract.formats) && !ok.contains("cannot read"))
+        let broken = try tempProject(["factory/workstreams/W-001-a.md": "---\nid: W-001\ntitle: A\nstatus: plan\n---\n"])
+        let told = HeartbeatRunner.prompt(root: broken, name: "Pebble", reason: .runNow)
+        #expect(told.contains("cannot read") && told.contains("W-001-a.md: no phase:"))
+    }
 }
 
 /// What the CEO can really do: the project's allowlist, not the mandate, is the lock.

@@ -196,7 +196,14 @@ extension Fixture {
 
             ## How
             1. Open .claude/settings.json in this project.
-            2. Add the error tracker's read tools (search issues, issue details, stack traces) to permissions.allow.
+            2. Add the error tracker's read tools (search issues, issue details, stack traces) to permissions.allow:
+
+               ```json
+               "mcp__errors__search_issues",
+               "mcp__errors__get_issue",
+               "mcp__errors__get_stacktrace"
+               ```
+
             3. Press Done; the CEO checks it on its next run.
 
             ## Answer

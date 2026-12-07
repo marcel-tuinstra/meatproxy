@@ -49,9 +49,16 @@ struct FactoryOverview: View {
                     case .ceo: CEOTab(project: project, factory: factory)
                     case .team: TeamRoster(project: project)
                     }
-                    if !factory.problems.isEmpty {
-                        Tag("Could not read \(factory.problems.count) file\(factory.problems.count == 1 ? "" : "s")", tone: .stuck)
-                            .help(factory.problems.joined(separator: ", "))
+                    // with the CEO's work, not under your team or its settings: those are fine
+                    if !factory.problems.isEmpty, tab == .overview || tab == .work {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Tag("Could not read \(factory.problems.count) file\(factory.problems.count == 1 ? "" : "s")", tone: .stuck)
+                            ForEach(factory.problems, id: \.self) { p in
+                                Text("\(p): \(factory.problemWhy[p] ?? "not in the factory's format")").font(.s13).foregroundStyle(Color.muted)
+                                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                            }
+                            Text("The CEO repairs it on its next run.").font(.s13).foregroundStyle(Color.muted)
+                        }
                     }
                 }
                 .padding(.bottom, 4)
@@ -1486,7 +1493,17 @@ private struct Part<Content: View>: View {
 private struct Prose: View {
     let text: String
     var body: some View {
-        Text(BriefingCard.plain(text)).font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(FactoryText.prose(text).enumerated()), id: \.offset) { _, piece in
+                switch piece {
+                case .text(let t):
+                    Text(t).font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                case .code(let c):
+                    Text(c).font(.mono).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .padding(10).frame(maxWidth: .infinity, alignment: .leading).spelWell(pad: 0)
+                }
+            }
+        }
     }
 }
 

@@ -317,7 +317,9 @@ Meatproxy starts the CEO in the project folder: `claude -p` with
 `--permission-mode acceptEdits`, `--max-turns` and the project's `.claude/settings.json`
 passed with `--settings`, or `codex exec -s workspace-write`. The prompt names this contract
 and its version, points at `factory/CHARTER.md`, `factory/README.md` and `factory/CEO.md`,
-says to follow `factory/mandate.yml` when it exists (v3), and ends with why the CEO woke:
+says to follow `factory/mandate.yml` when it exists (v3), gives the formats of the files above, names
+the files Meatproxy cannot read and what each lacks (the CEO repairs those first), and ends with why
+the CEO woke:
 
 | Wake | Prompt says |
 | --- | --- |
