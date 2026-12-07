@@ -114,8 +114,8 @@ public enum FactoryScaffold {
 
         ## What this factory is for
 
-        Keep \(name) healthy and moving: fix what breaks, keep dependencies current, and turn the ideas you get
-        into small, finished, tested changes. Edit this section to say what \(name) is and who it is for.
+        Keep \(name) healthy and moving: fix what breaks, keep dependencies current, come up with things that make it
+        better, and turn those and the ideas you get into small, finished, tested changes. Edit this section to say what \(name) is and who it is for.
 
         ## Hard rules
 
@@ -177,7 +177,9 @@ public enum FactoryScaffold {
            shipping off. Work on shared infrastructure (CI runners, servers) is a to-do with `for: devops`:
            Meatproxy hands it to the Server room's DevOps agent on its own. Give every decision a `you:` line:
            one plain sentence with exactly what the user does.
-        7. End with the briefing (`## Briefing`, `## Needs you` with only the open decisions, `## Delivered`).
+        7. Once a day Meatproxy's prompt asks for ideas of your own (the `propose` item of `mandate.yml`): new things
+           the product could do, not fixes or updates. Do it also when work waits; proposing is not building.
+        8. End with the briefing (`## Briefing`, `## Needs you` with only the open decisions, `## Delivered`).
 
         """
     }

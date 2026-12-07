@@ -102,6 +102,16 @@ public struct Factory: Sendable, Hashable {
     public var openDecisions: [FactoryDecision] {
         decisions.filter { $0.status == .open }.sorted { ($0.asked ?? .distantPast, $0.id) < ($1.asked ?? .distantPast, $1.id) }
     }
+    /// How many ideas of its own the CEO may still put forward: your number, less those that wait for your answer (ask)
+    /// or to be built (notify). What the rest of the queue waits for does not count. 0 without a mandate, when its own
+    /// ideas are off, and when the factory is stopped.
+    public var ideaRoom: Int {
+        guard let m = mandate, m.mode(.propose) != .off, autonomy?.paused != true else { return 0 }
+        let waiting = m.mode(.propose) == .ask
+            ? decisions.filter { $0.status == .open && $0.kind.lowercased() == "plan" }.count
+            : workstreams.filter { $0.phase == .plan && ["ceo", "product"].contains(($0.source ?? "").lowercased()) }.count
+        return max(0, m.proposalsPerRun - waiting)
+    }
     /// Finished work that waits for a release nobody asked for (D81): in `ship`, with no open ship question and no yes
     /// on one still to be acted on. A "no", or shipping that is off in the mandate, leaves work here: you release it.
     /// Only the latest ship question about a workstream counts: a "no" on the release after a yes on its merge leaves it.
@@ -813,7 +823,7 @@ public struct FactoryMandate: Hashable, Sendable {
     /// What an item means, written next to it in mandate.yml so the CEO reads it there.
     public static func meaning(_ i: Item) -> String {
         switch i {
-        case .propose: "come up with ideas of its own: product improvements and new workstreams it thinks of"
+        case .propose: "come up with ideas of its own: new things the product could do, whatever waits in the queue"
         case .bugs: "pick up Sentry and CI bugs"
         case .dependencies: "dependency and security updates"
         case .prs: "open and merge its own PRs, after an independent test"

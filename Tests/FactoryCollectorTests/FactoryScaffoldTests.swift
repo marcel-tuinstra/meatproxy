@@ -87,6 +87,58 @@ import FactoryCore
         let told = HeartbeatRunner.prompt(root: broken, name: "Pebble", reason: .runNow)
         #expect(told.contains("cannot read") && told.contains("W-001-a.md: no phase:"))
     }
+
+    /// 7 Dec: a CEO whose queue waits for weeks never came up with anything. Once a day it is asked to, queue or not.
+    @Test func onceADayTheCEOIsAskedForIdeasOfItsOwn() throws {
+        func factory(_ propose: String, _ more: [String: String] = [:]) throws -> Factory {
+            FactoryFinder.read(root: try tempProject(more.merging([
+                "factory/CEO.md": "x", "factory/mandate.yml": "level: custom\nitems:\n  propose: \(propose)\npreferences:\n  proposals_per_run: 2\n"]) { a, _ in a }))
+        }
+        let now = Date()
+        func asked(_ f: Factory, _ reason: WakeReason = .schedule(now), last: Date? = nil) -> Int {
+            HeartbeatRunner.ideaRound(f, reason: reason, last: last, now: now)
+        }
+        // approved work that waits takes no room; a question that waits for you does, an answered one does not
+        let waits = ["factory/workstreams/W-001-a.md": "---\nid: W-001\ntitle: A\nphase: plan\nsource: ceo\n---\n"]
+        func question(_ status: String) -> [String: String] {
+            ["factory/decisions/D-0001-a.md": "---\nid: D-0001\ntitle: Build A?\nkind: plan\nstatus: \(status)\n---\n"]
+        }
+        #expect(asked(try factory("ask", waits)) == 2)
+        #expect(asked(try factory("ask", question("open"))) == 1)
+        #expect(asked(try factory("ask", question("yes"))) == 2)
+        // without a question first, its own ideas that still have to be built take the room
+        #expect(asked(try factory("notify")) == 2)
+        #expect(asked(try factory("notify", waits)) == 1)
+        // never when it is off, the factory is stopped or there is no mandate
+        #expect(asked(try factory("off")) == 0)
+        #expect(asked(try factory("ask", ["factory/autonomy.yml": "STOP\nlevel: assistant\n"])) == 0)
+        #expect(asked(FactoryFinder.read(root: try tempProject(["factory/CEO.md": "x"]))) == 0)
+        // once a day, and not on a run that something else started
+        #expect(asked(try factory("ask"), last: now) == 0)
+        #expect(asked(try factory("ask"), last: now.addingTimeInterval(-86_400)) == 2)
+        #expect(asked(try factory("ask"), .runNow) == 2)
+        #expect(asked(try factory("ask"), .answered(["D-0001"])) == 0)
+        #expect(asked(try factory("ask"), .sentry(["APP-1"])) == 0)
+    }
+
+    @Test func theIdeaRoundIsInThePromptAndCountsOnceItEndedWell() throws {
+        let root = try tempProject(["factory/mandate.yml": "level: custom\nitems:\n  propose: ask\n"])
+        let state = URL(fileURLWithPath: try tempProject())
+        func run(_ script: String) throws -> String {
+            let runner = HeartbeatRunner(folder: state, resolve: { r in
+                HeartbeatRunner.Launch(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script, "sh", r.prompt]) })
+            let heard = state.appendingPathComponent("heard").path
+            #expect(runner.start(root: root, name: "Pebble", heartbeat: Heartbeat(), reason: .runNow))
+            runner.wait(root)
+            let end = Date().addingTimeInterval(5)
+            while runner.isRunning(root), Date() < end { Thread.sleep(forTimeInterval: 0.02) }
+            return try String(contentsOfFile: heard, encoding: .utf8)
+        }
+        let out = "printf %s \"$1\" > '\(state.path)/heard'"
+        #expect(try run(out + "; exit 3").contains("today's idea round"))
+        #expect(try run(out).contains("today's idea round"))          // the failed run did not count
+        #expect(try !run(out).contains("today's idea round"))         // this one did
+    }
 }
 
 /// What the CEO can really do: the project's allowlist, not the mandate, is the lock.
