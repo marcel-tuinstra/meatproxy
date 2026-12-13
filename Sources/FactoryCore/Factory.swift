@@ -124,6 +124,18 @@ public struct Factory: Sendable, Hashable {
             return !(latest?.status == .open || latest?.status == .yes)
         }
     }
+    /// The ship questions you said yes to whose work is still in `ship`: the run after your yes may merge it (the
+    /// heartbeat allows `git merge` on that run alone). Only the latest ship question about a workstream counts.
+    public var approvedShips: [FactoryDecision] {
+        let ships = decisions.filter { $0.kind.lowercased() == "ship" }
+        let waiting = Set(workstreams.filter { $0.phase == .ship }.map(\.id))
+        return ships.filter { d in
+            d.status == .yes && d.workstreams.contains { w in
+                waiting.contains(w) && ships.filter { $0.workstreams.contains(w) }
+                    .max { ($0.answered ?? $0.asked ?? .distantPast, $0.id) < ($1.answered ?? $1.asked ?? .distantPast, $1.id) }?.id == d.id
+            }
+        }
+    }
     /// The releases you started yourself (`from: you`, ship or store) that a question or to-do of the CEO's follows from:
     /// they share a workstream. Such a release goes out even where the mandate keeps shipping off, so a to-do that
     /// carries it on says whose release it is (oldest first).
@@ -559,16 +571,21 @@ public enum FactoryText {
     }
 
     /// A piece of a section as the HUD shows it: sentences, or a block of code to copy.
-    public enum ProsePiece: Equatable, Sendable { case text(String), code(String) }
+    public enum ProsePiece: Equatable, Sendable { case text(String), code(String), table([[String]]) }
 
     /// A section's Markdown as pieces: the file's own line breaks inside a sentence go (a blank line or a list item starts
     /// a new one), and what stands between ``` fences is code, as it is, without the fence and its indent.
+    /// A Markdown table's rows become a `.table` of plain cells, its `|---|` line left out.
     public static func prose(_ s: String) -> [ProsePiece] {
-        var out: [ProsePiece] = [], lines: [String] = [], code: [String]?, joins = false
+        var out: [ProsePiece] = [], lines: [String] = [], code: [String]?, joins = false, rows: [[String]] = []
         func flushText() {
             let t = plain(lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
             if !t.isEmpty { out.append(.text(t)) }
             lines = []; joins = false
+        }
+        func flushTable() {
+            if !rows.isEmpty { out.append(.table(rows)) }
+            rows = []
         }
         func flushCode(_ c: [String]) {
             let indent = c.filter { !$0.allSatisfy(\.isWhitespace) }.map { $0.prefix { $0 == " " }.count }.min() ?? 0
@@ -577,6 +594,12 @@ public enum FactoryText {
         }
         for raw in s.components(separatedBy: .newlines) {
             let l = raw.trimmingCharacters(in: .whitespaces)
+            if code == nil, l.hasPrefix("|") {
+                if rows.isEmpty { flushText() }
+                if let row = tableRow(l) { rows.append(row) }
+                continue
+            }
+            flushTable()
             if l.hasPrefix("```") {
                 if let c = code { flushCode(c); code = nil } else { flushText(); code = [] }
             } else if code != nil { code?.append(raw) }
@@ -585,8 +608,18 @@ public enum FactoryText {
                 lines[lines.count - 1] += " " + l
             } else { lines.append(l); joins = !l.hasPrefix("#") && !l.hasPrefix("|") }
         }
+        flushTable()
         if let c = code { flushCode(c) } else { flushText() }
         return out
+    }
+
+    /// "| `a663405` | **Kit** tests |" → ["a663405", "Kit tests"]; nil for the `|---|:--:|` line under a header.
+    static func tableRow(_ l: String) -> [String]? {
+        var cells = l.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        if cells.first == "" { cells.removeFirst() }
+        if cells.last == "" { cells.removeLast() }
+        if !cells.isEmpty, cells.allSatisfy({ !$0.isEmpty && $0.allSatisfy { "-: ".contains($0) } }) { return nil }
+        return cells.map(plain)
     }
 
     /// Emphasis markers at the edge of a word go; `*` and `_` inside one (snake_case, a*b) stay.

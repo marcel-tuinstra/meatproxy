@@ -1509,9 +1509,32 @@ private struct Prose: View {
                 case .code(let c):
                     Text(c).font(.mono).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         .padding(10).frame(maxWidth: .infinity, alignment: .leading).spelWell(pad: 0)
+                case .table(let rows):
+                    ProseTable(rows: rows)
                 }
             }
         }
+    }
+}
+
+/// A Markdown table as a grid: the first row is the header, the cells wrap.
+private struct ProseTable: View {
+    let rows: [[String]]
+    var body: some View {
+        let width = rows.map(\.count).max() ?? 0
+        Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 6) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                GridRow {
+                    ForEach(0..<width, id: \.self) { c in
+                        Text(c < row.count ? row[c] : "").font(i == 0 ? .s13m : .s13)
+                            .foregroundStyle(i == 0 ? Color.muted : Color.inkText)
+                            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    }
+                }
+                if i == 0, rows.count > 1 { Divider().gridCellUnsizedAxes(.horizontal) }
+            }
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading).spelWell(pad: 0)
     }
 }
 
@@ -1528,12 +1551,21 @@ struct IconLine<Content: View>: View {
     }
 }
 
-/// The evidence: its links open in the browser, a path into the factory folder opens in Finder, other lines are text.
+/// The evidence: its links open in the browser, a path into the factory folder opens in Finder, a table is a grid, a
+/// list item has a dot and other lines are text. Nothing is ticked: a line may as well say what was not checked.
 private struct Evidence: View {
     let text: String; let root: String
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+            ForEach(Array(Self.blocks(text).enumerated()), id: \.offset) { _, block in
+                switch block {
+                case .table(let rows): ProseTable(rows: rows)
+                case .line(let line, let item): row(line, item: item)
+                }
+            }
+        }
+    }
+    @ViewBuilder private func row(_ line: String, item: Bool) -> some View {
                 let links = FactoryText.links(line)
                 if !links.isEmpty {
                     ForEach(links, id: \.url) { l in
@@ -1546,17 +1578,34 @@ private struct Evidence: View {
                     Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: root + "/" + path)]) } label: {
                         IconLine(icon: "folder") { Text(BriefingCard.plain(line)).font(.s13).lineLimit(2) }.foregroundStyle(Color.inkText).contentShape(Rectangle())
                     }.buttonStyle(.plain).help(root + "/" + path)
-                } else {
-                    IconLine(icon: "check", color: .done) {
-                        Text(BriefingCard.plain(line)).font(.s13).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                } else if item {
+                    IconLine(icon: "dot", color: .muted) {
+                        Text(BriefingCard.plain(line)).font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
                     }
+                } else {
+                    Text(BriefingCard.plain(line)).font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
                 }
-            }
-        }
     }
-    private var lines: [String] {
-        text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^[-*+]\s+"#, with: "", options: .regularExpression) }
-            .filter { !$0.isEmpty }
+    enum Block { case table([[String]]), line(String, item: Bool) }
+    /// The evidence's lines, a run of table rows taken together.
+    static func blocks(_ text: String) -> [Block] {
+        var out: [Block] = [], joins = false
+        for raw in text.components(separatedBy: "\n") {
+            let l = raw.trimmingCharacters(in: .whitespaces)
+            if l.isEmpty { joins = false; continue }
+            if l.hasPrefix("|") {
+                if case .table(let rows) = FactoryText.prose(l).first {
+                    if joins, case .table(let before)? = out.last { out[out.count - 1] = .table(before + rows) } else { out.append(.table(rows)) }
+                }
+                joins = true
+                continue
+            }
+            joins = false
+            let bare = l.replacingOccurrences(of: #"^[-*+]\s+"#, with: "", options: .regularExpression)
+            out.append(.line(bare, item: bare != l))
+        }
+        return out
     }
     /// "Screenshots: factory/workstreams/W-002-x/" → "factory/workstreams/W-002-x/"
     static func path(in line: String) -> String? {
