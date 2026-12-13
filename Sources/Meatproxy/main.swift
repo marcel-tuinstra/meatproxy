@@ -63,6 +63,10 @@ if CommandLine.arguments.contains("--heartbeat") {
         let ids = EngineRoom.handOff(factories)
         if !ids.isEmpty { center.wake(EngineRoom.folder.path, .alert(ids)) }
     }
+    // what the DevOps agent did with a factory's to-do goes back into it and wakes that factory
+    for (root, ids) in Dictionary(grouping: EngineRoom.reportBack(), by: \.root).mapValues({ $0.map(\.id) }) {
+        center.wake(root, .devops(ids))
+    }
     let started = center.tick(settings)
     for root in started { center.runner.wait(root) }
     print("Heartbeat: \(started.count) run(s)")

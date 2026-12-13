@@ -503,6 +503,7 @@ final class AppModel: ObservableObject {
         lastRead = w.now
         controller.show(world)
         handOffDevOpsTodos(world)
+        reportDevOpsBack()
         followNeedsYou()
         // the DevOps agent on the campus while its run goes, at the server of its latest ops action (D87)
         if !fixture, let st = devopsState {
@@ -737,6 +738,21 @@ final class AppModel: ObservableObject {
             guard ids.count == keys.count else { status = "Could not hand a to-do to the DevOps agent; press Send to DevOps on it."; return }
             handingOff.subtract(keys)
             refresh()
+        }
+    }
+
+    /// what the DevOps agent did with a factory's to-do goes back into it, and wakes that factory (13 Dec)
+    private var reportingBack = false
+    private func reportDevOpsBack() {
+        guard !fixture, !reportingBack else { return }
+        reportingBack = true
+        Task {
+            let written = await Task.detached(priority: .utility) { EngineRoom.reportBack() }.value
+            reportingBack = false
+            for (root, ids) in Dictionary(grouping: written, by: \.root).mapValues({ $0.map(\.id) }) {
+                heartbeats.wake(root, .devops(ids))
+            }
+            if !written.isEmpty { beat(); refresh() }
         }
     }
 

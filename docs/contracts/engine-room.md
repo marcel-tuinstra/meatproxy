@@ -62,6 +62,9 @@ its own as soon as a factory writes a to-do with `for: devops` and the agent is 
 **Send to DevOps**: its subject is the factory, `from:` names the to-do it came from, and `## Why` and `## How`
 say what. The agent does what the ops tool and each server allow; anything beyond that (code in a repository, a
 setting it cannot reach) becomes a question or a to-do for you with the exact steps.
+Once the agent sets a request to `status: handled`, Meatproxy copies its `## Agent` text into the factory's
+to-do under `## From DevOps` (a later update replaces the copy) and wakes that factory's CEO, so the factory
+hears what was done.
 
 A bad state is an alert only after two checks in a row; it alerts again only when it gets
 worse, and once more when it is fine again (`recovered`).

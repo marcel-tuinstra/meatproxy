@@ -139,7 +139,8 @@ public final class HeartbeatRunner: @unchecked Sendable {
         keeps that item off; act on it first. In the briefing, ## Needs you lists only the open decisions, by id. \
         Work outside this project on shared infrastructure (CI runners, servers, the devops repository) is for the Server \
         room's DevOps agent (contract v6): file it as a to-do with for: devops, with ## Why and ## How written for that agent; \
-        Meatproxy sends it there on its own when the DevOps agent is on, so it never waits for the user. Never name a specific \
+        Meatproxy sends it there on its own when the DevOps agent is on, so it never waits for the user. When the agent is done, \
+        Meatproxy copies its report into that to-do under ## From DevOps and wakes you: read it there. Never name a specific \
         agent or tool for it; an open to-do of yours that still does, withdraw it and file it again with for: devops. \
         Give every decision a you: line in its front matter (contract v8): one plain sentence that says exactly what the user \
         does ("Approve: …", "Run this one command: …", "Sign in to … and press Done"); Meatproxy shows it first. When \
