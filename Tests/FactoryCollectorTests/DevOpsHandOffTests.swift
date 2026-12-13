@@ -200,4 +200,30 @@ struct DevOpsHandOffTests {
         #expect(ModelPolicy.kind(r) == .input)
         #expect(HeartbeatRunner.prompt(root: "/demo/pebble", name: "Pebble", reason: .runNow).contains("## From DevOps"))
     }
+
+    // MARK: what an agent can do never waits for the user (13 Dec)
+
+    /// A command the project's allowlist refuses goes to DevOps as an allow entry, not to the user as a command to run.
+    @Test func aRefusedCommandGoesToDevOpsNotToTheUser() {
+        let ceo = HeartbeatRunner.prompt(root: "/demo/pebble", name: "Pebble", reason: .runNow)
+        #expect(ceo.contains("does not allow is no to-do for the user") && ceo.contains("narrowest allow entry"))
+        let book = FactoryScaffold.playbook(tests: [])
+        #expect(book.contains("allowlist") && book.contains("narrowest allow entry"))
+        #expect(EngineRoom.readme.contains(".claude/settings.json") && EngineRoom.readme.contains("narrowest allow entry"))
+    }
+
+    /// Let DevOps do it: a to-do written for the user goes to the Server room like one for DevOps, sent by the user.
+    @Test func aToDoForYouCanBeLeftToDevOps() throws {
+        let (base, root, engine) = try factory(["D-0014-contract.md": todo("D-0014", for: nil)])
+        defer { try? fm.removeItem(at: base) }
+        let d = try #require(FactoryFinder.read(root: root.path).decisions.first)
+        #expect(!d.forDevOps)
+        // Meatproxy does not send it on its own: that is the user's call
+        #expect(EngineRoom.handOff([(name: "Pebble Puzzles", root: root.path, decisions: [d])], at: engine).isEmpty)
+        let id = try EngineRoom.request(d, factory: "Pebble Puzzles", root: root.path, at: engine)
+        #expect(id == "A-0001")
+        let alert = try String(contentsOf: try #require(fm.contentsOfDirectory(at: engine.appendingPathComponent("alerts"), includingPropertiesForKeys: nil).first), encoding: .utf8)
+        #expect(alert.contains("sent by the user from Meatproxy"))
+        #expect(try #require(FactoryFinder.read(root: root.path).decisions.first).status == .yes)
+    }
 }

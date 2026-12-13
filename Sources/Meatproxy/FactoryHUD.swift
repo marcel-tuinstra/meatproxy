@@ -1346,6 +1346,10 @@ private struct YourStep: View {
                 Text("--ops " + a).font(.mono12).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled).help("Your yes lets exactly this run once, within a day")
             }
+            if decision.isTodo && !decision.forDevOps && model.projectSettings.devops.enabled {
+                // a step written for you that an agent can do after all (a command, a missing allow entry)
+                SendToDevOps(project: project, decision: decision, primary: false)
+            }
             if decision.isTodo && decision.forDevOps {
                 if model.projectSettings.devops.enabled { SendToDevOps(project: project, decision: decision) }
                 else {
@@ -1384,15 +1388,18 @@ private struct SendToDevOps: View {
     @EnvironmentObject private var model: AppModel
     let project: Project
     let decision: FactoryDecision
+    /// a to-do for DevOps: the card's one yellow action; a to-do for you: a plain button, with Done staying yellow
+    var primary = true
     @State private var sending = false
     @State private var failure: String?
     var body: some View {
         let on = model.projectSettings.devops.enabled, runtime = model.projectSettings.devops.heartbeat.runtime.label
         VStack(alignment: .leading, spacing: 8) {
-            Button { send() } label: { SpelLabel(sending ? "Sending…" : "Send to DevOps", icon: "server", onYellow: true) }
-                .buttonStyle(SpelButtonStyle(kind: .primary, wide: true)).disabled(!on || sending)
-            Text(on ? "Meatproxy sends it on its own as well. The Server room's DevOps agent (\(runtime)) does it within what each server allows, and asks you about the rest."
-                    : "Switch on the DevOps agent in Settings › Server room to send it there.")
+            Button { send() } label: { SpelLabel(sending ? "Sending…" : primary ? "Send to DevOps" : "Let DevOps do it", icon: "server", onYellow: primary) }
+                .buttonStyle(SpelButtonStyle(kind: primary ? .primary : .secondary, wide: true)).disabled(!on || sending)
+            Text(!on ? "Switch on the DevOps agent in Settings › Server room to send it there."
+                 : primary ? "Meatproxy sends it on its own as well. The Server room's DevOps agent (\(runtime)) does it within what each server allows, and asks you about the rest."
+                 : "The Server room's DevOps agent (\(runtime)) does these steps for you where it can, such as a command this project may not run yet, and asks you about the rest.")
                 .font(.s13).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
             if let failure { Text(failure).font(.s13m).foregroundStyle(Color.stuck).fixedSize(horizontal: false, vertical: true) }
         }

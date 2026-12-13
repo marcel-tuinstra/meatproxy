@@ -93,7 +93,9 @@ public enum EngineRoom {
     the factory; `## Why` and `## How` say what and how). Meatproxy hands it to you on its own (v3): the user has not
     read it yet. Do what the ops tool and each server allow. What is beyond that (code in a repository, a setting you
     cannot reach, an action the tool does not have) becomes one decision for the user with a `you:` line. Then handle
-    the alert like any other.
+    the alert like any other. A request may also be about a factory's own project folder: a command its
+    `.claude/settings.json` does not allow. Add the narrowest allow entry there, keep `deny` as it is, check the
+    file is valid JSON, and say what you added under `## Agent`.
 
     ## The journal: journal/YYYY-MM-DD.md (a second run that day -2)
 
