@@ -140,7 +140,10 @@ public final class HeartbeatRunner: @unchecked Sendable {
         Work outside this project on shared infrastructure (CI runners, servers, the devops repository) is for the Server \
         room's DevOps agent (contract v6): file it as a to-do with for: devops, with ## Why and ## How written for that agent; \
         Meatproxy sends it there on its own when the DevOps agent is on, so it never waits for the user. When the agent is done, \
-        Meatproxy copies its report into that to-do under ## From DevOps and wakes you: read it there. Never name a specific \
+        Meatproxy copies its report into that to-do under ## From DevOps and wakes you: read it there. A command this \
+        project's .claude/settings.json does not allow is no to-do for the user either: file a to-do for: devops that adds \
+        the narrowest allow entry for it (an environment variable in front of a command needs its own entry), and go on with \
+        other work. Ask the user to do something by hand only when no agent can (sign in, a password, a device, money). Never name a specific \
         agent or tool for it; an open to-do of yours that still does, withdraw it and file it again with for: devops. \
         Give every decision a you: line in its front matter (contract v8): one plain sentence that says exactly what the user \
         does ("Approve: …", "Run this one command: …", "Sign in to … and press Done"); Meatproxy shows it first. When \

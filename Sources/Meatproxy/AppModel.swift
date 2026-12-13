@@ -702,6 +702,7 @@ final class AppModel: ObservableObject {
     /// and the agent woken on the runtime set in Settings › Server room. Returns why it failed, or nil.
     func sendToDevOps(_ d: FactoryDecision, in project: Project) async -> String? {
         guard projectSettings.devops.enabled else { return "Switch on the DevOps agent in Settings › Server room first." }
+        guard !fixture else { return "This is the demo: nothing is sent." }
         guard let root = project.factory?.root else { return "This floor is no factory." }
         prepareEngineRoom()
         let name = project.name
@@ -1536,6 +1537,8 @@ final class AppModel: ObservableObject {
     nonisolated static var fixtureProjects: ProjectSettings {
         var s = ProjectSettings(projects: [.init(root: Fixture.factoryRoot, pinned: true, factory: true)])
         s.mine.enabled = true
+        // the demo shows the Server room's agent at work: Send to DevOps and Let DevOps do it on the cards
+        s.devops.enabled = true
         return s
     }
     nonisolated static func writeFixtureMine() -> URL? {

@@ -155,6 +155,9 @@ A line in the briefing alone is never a way to ask (D81).
   Settings › Server room. A to-do is filed once (a request with the same `from:` is reused). **Send to DevOps**
   does the same by hand; with the agent off the card offers **Switch on DevOps**, and **Done** and **Not now**
   stay for when you do it yourself. The steps for the agent are folded away on the card.
+  A command the project's `.claude/settings.json` does not allow is such a to-do too: the agent adds the narrowest
+  allow entry. A to-do for you (sign in, a password, a device) has **Let DevOps do it** next to Done while the agent
+  is on, for when an agent can do it after all.
   When the agent marks the request handled, Meatproxy copies its report into the to-do under `## From DevOps`
   (replacing an earlier copy when the agent updates it) and wakes the CEO with that reason. It is the only
   section Meatproxy adds to a decision besides `## Answer`.

@@ -171,9 +171,10 @@ public enum FactoryScaffold {
            - \(test);
            - commit with a clear message.
         4. When a workstream is done and tested, ask with a `ship` decision. Do not push.
-        5. Anything you were denied, or could not verify, goes in the briefing. Anything you need the user to do
-           (sign in, allow a permission, change a setting) is a to-do: a decision with `kind: todo` and `## How`.
-           Never ask the user in the briefing's prose alone.
+        5. Anything you were denied, or could not verify, goes in the briefing. A command your project's allowlist
+           refuses is a to-do with `for: devops` that adds the narrowest allow entry. Anything only the user can do
+           (sign in, a password, a device) is a to-do: a decision with `kind: todo` and `## How`. Never ask the
+           user in the briefing's prose alone.
         6. A decision with `from: you` is the user's own release: act on it first, even where the mandate keeps
            shipping off. Work on shared infrastructure (CI runners, servers) is a to-do with `for: devops`:
            Meatproxy hands it to the Server room's DevOps agent on its own. Give every decision a `you:` line:
