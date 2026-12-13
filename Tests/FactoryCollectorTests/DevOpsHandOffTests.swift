@@ -122,4 +122,82 @@ struct DevOpsHandOffTests {
         let ops = HeartbeatRunner.opsPrompt(root: "/demo/engine-room", reason: .runNow)
         #expect(ops.contains("you:"))
     }
+
+    // MARK: what DevOps did goes back to the factory (13 Dec)
+
+    /// The agent sets the request to handled with its report under ## Agent, as the Server room's README asks.
+    private func handle(_ engine: URL, report: String) throws {
+        let url = try #require(fm.contentsOfDirectory(at: engine.appendingPathComponent("alerts"), includingPropertiesForKeys: nil).first)
+        let t = try String(contentsOf: url, encoding: .utf8)
+        try (t.replacingOccurrences(of: "status: open", with: "status: handled") + report + "\n").write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    @Test func whatDevOpsDidGoesBackIntoTheToDo() throws {
+        let (base, root, engine) = try factory(["D-0030-pin.md": todo("D-0030")])
+        defer { try? fm.removeItem(at: base) }
+        let decision = root.appendingPathComponent("factory/decisions/D-0030-pin.md")
+        let f = FactoryFinder.read(root: root.path)
+        _ = EngineRoom.handOff([(name: "Pebble Puzzles", root: root.path, decisions: f.decisions)], at: engine)
+        // nothing to report while the agent has not handled it
+        #expect(EngineRoom.reportBack(at: engine).isEmpty)
+
+        try handle(engine, report: "Pinned the new digest on web-02.\n\n## Checks\nThe compose file validates.")
+        let written = EngineRoom.reportBack(at: engine)
+        #expect(written.map(\.root) == [root.path] && written.map(\.id) == ["D-0030"])
+        let text = try String(contentsOf: decision, encoding: .utf8)
+        #expect(text.contains("## From DevOps") && text.contains("A-0001") && text.contains("Pinned the new digest on web-02."))
+        // the agent's own heading stays inside the section
+        #expect(text.contains("### Checks") && !text.contains("\n## Checks"))
+        // the rest of the to-do is untouched, and it still reads as a decision with the hand-off answer
+        let d = try #require(FactoryFinder.read(root: root.path).decisions.first)
+        #expect(d.status == .yes && d.answer.contains("A-0001") && d.why.contains("approved release"))
+
+        // once is enough: a second look writes and wakes nothing
+        #expect(EngineRoom.reportBack(at: engine).isEmpty)
+
+        // a later update by the agent replaces the copy
+        try handle(engine, report: "Update: the factory may deploy now.")
+        #expect(EngineRoom.reportBack(at: engine).map(\.id) == ["D-0030"])
+        let after = try String(contentsOf: decision, encoding: .utf8)
+        #expect(after.components(separatedBy: "## From DevOps").count == 2)
+        #expect(after.contains("Update: the factory may deploy now.") && after.contains("Pinned the new digest"))
+    }
+
+    @Test func onlyAFactorysToDoForDevOpsIsWritten() throws {
+        let (base, root, engine) = try factory(["D-0007-ask.md": todo("D-0007", for: nil, status: "yes")])
+        defer { try? fm.removeItem(at: base) }
+        try fm.createDirectory(at: engine.appendingPathComponent("alerts"), withIntermediateDirectories: true)
+        func alert(_ id: String, from: String, kind: String = "request") throws {
+            try """
+            ---
+            id: \(id)
+            title: Something
+            kind: \(kind)
+            subject: Pebble Puzzles
+            status: handled
+            at: 2026-12-06T12:00:15+01:00
+            from: \(from)
+            ---
+
+            ## Agent
+            Done.
+            """.write(to: engine.appendingPathComponent("alerts/\(id)-x.md"), atomically: true, encoding: .utf8)
+        }
+        let user = root.appendingPathComponent("factory/decisions/D-0007-ask.md")
+        let before = try String(contentsOf: user, encoding: .utf8)
+        try alert("A-0001", from: user.path)                                      // not a to-do for DevOps
+        try alert("A-0002", from: root.appendingPathComponent("CHARTER.md").path) // not a decision
+        try alert("A-0003", from: root.path + "/factory/decisions/../../CHARTER.md")
+        try alert("A-0004", from: user.path, kind: "down")                        // a failed check, not a request
+        #expect(EngineRoom.reportBack(at: engine).isEmpty)
+        #expect(try String(contentsOf: user, encoding: .utf8) == before)
+    }
+
+    @Test func theCEOIsWokenAndToldWhereTheReportIs() {
+        let r = WakeReason.devops(["D-0030"])
+        #expect(r.prompt.contains("D-0030") && r.prompt.contains("## From DevOps"))
+        #expect(!r.leavesRoomForIdeas)
+        #expect(ModelPolicy.kind(r) == .input)
+        #expect(HeartbeatRunner.prompt(root: "/demo/pebble", name: "Pebble", reason: .runNow).contains("## From DevOps"))
+    }
 }

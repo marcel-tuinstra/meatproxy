@@ -241,6 +241,34 @@ public enum EngineRoom {
         return ids
     }
 
+    /// What the DevOps agent did with each factory's to-do goes back into that to-do (D-0030, 13 Dec): a request it set
+    /// to `status: handled` has its `## Agent` text copied under `## From DevOps` in the factory's decision, so the
+    /// factory's CEO reads it instead of waiting for news that only sits in the Server room. A later update by the agent
+    /// replaces the copy. Only a decision file under a factory's `factory/decisions/` that is a to-do for DevOps is
+    /// written. Returns the factories (root) and decision ids written now, to wake them.
+    public static func reportBack(at folder: URL = folder) -> [(root: String, id: String)] {
+        let dir = folder.appendingPathComponent("alerts"), fm = FileManager.default
+        var written: [(root: String, id: String)] = []
+        for name in ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).sorted() where name.hasPrefix("A-") && name.hasSuffix(".md") {
+            guard let t = try? String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8),
+                  let (front, _) = FactoryText.frontMatter(t), FactoryText.optional(front["kind"]) == "request",
+                  FactoryText.optional(front["status"]) == "handled", let from = FactoryText.optional(front["from"]),
+                  let range = from.range(of: "/factory/decisions/"), from.hasSuffix(".md"),
+                  !from[range.upperBound...].contains("/"), !from.contains("/../") else { continue }
+            let report = DevOpsReport.agent(t)
+            guard !report.isEmpty else { continue }
+            let id = FactoryText.optional(front["id"]) ?? String(name.prefix(6))
+            let url = URL(fileURLWithPath: from)
+            guard let text = try? String(contentsOf: url, encoding: .utf8),
+                  let d = FactoryText.decision(text, file: ""), d.isTodo, d.forDevOps,
+                  let out = DevOpsReport.written(text, alert: id, report: report),
+                  (try? String(contentsOf: url, encoding: .utf8)) == text,
+                  (try? out.write(to: url, atomically: true, encoding: .utf8)) != nil else { continue }
+            written.append((String(from[..<range.lowerBound]), d.id))
+        }
+        return written
+    }
+
     /// The open alerts (title only), for the HUD.
     public static func openAlerts(at folder: URL = folder) -> [(id: String, title: String)] {
         let dir = folder.appendingPathComponent("alerts")
@@ -292,6 +320,43 @@ public enum EngineRoom {
         // its files sit in decisions/, not factory/decisions/
         f.decisions = f.decisions.map { var d = $0; d.file = d.file.replacingOccurrences(of: "factory/", with: ""); return d }
         return f
+    }
+}
+
+/// The DevOps agent's report on a factory's to-do, as Meatproxy copies it into that to-do (`## From DevOps`).
+public enum DevOpsReport {
+    public static let heading = "## From DevOps"
+
+    /// The text under an alert's `## Agent` heading (to the end of the file), trimmed.
+    public static func agent(_ alert: String) -> String {
+        let lines = alert.components(separatedBy: "\n")
+        guard let h = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).lowercased() == "## agent" }) else { return "" }
+        return lines[(h + 1)...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The decision's text with the report under `## From DevOps` (replacing an earlier copy, else added at the end),
+    /// or nil when it already says exactly that. The report's own headings become `###`, so its section ends where the
+    /// next `#` or `##` heading of the CEO's begins.
+    public static func written(_ text: String, alert id: String, report: String) -> String? {
+        let body = report.components(separatedBy: "\n").map { line -> String in
+            line.range(of: #"^#{1,2}\s"#, options: .regularExpression) != nil
+                ? "### " + line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces) : line
+        }
+        let section = [heading,
+                       "Meatproxy copied this from the Server room's \(id) when the DevOps agent marked it handled. It is the agent's own report on this to-do.",
+                       ""] + body
+        var lines = text.components(separatedBy: "\n")
+        if let h = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == heading }) {
+            let next = lines[(h + 1)...].firstIndex { $0.range(of: #"^#{1,2}\s+\S"#, options: .regularExpression) != nil }
+            let end = next ?? lines.count
+            let old = lines[h..<end].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if old == section.joined(separator: "\n") { return nil }
+            lines.replaceSubrange(h..<end, with: section + [""])
+        } else {
+            while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
+            lines += [""] + section + [""]
+        }
+        return lines.joined(separator: "\n")
     }
 }
 

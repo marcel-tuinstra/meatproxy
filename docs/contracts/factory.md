@@ -155,6 +155,9 @@ A line in the briefing alone is never a way to ask (D81).
   Settings › Server room. A to-do is filed once (a request with the same `from:` is reused). **Send to DevOps**
   does the same by hand; with the agent off the card offers **Switch on DevOps**, and **Done** and **Not now**
   stay for when you do it yourself. The steps for the agent are folded away on the card.
+  When the agent marks the request handled, Meatproxy copies its report into the to-do under `## From DevOps`
+  (replacing an earlier copy when the agent updates it) and wakes the CEO with that reason. It is the only
+  section Meatproxy adds to a decision besides `## Answer`.
 - **What you do** (v8): every decision may carry `you:`, one plain sentence with exactly what you do
   ("Approve: let DevOps pin the image on web-02", "Run this one command: …"). Meatproxy shows it first, above
   Why. Without one, a to-do says "Do the steps below, then press Done." and a yes/no question is its own title.
