@@ -162,6 +162,13 @@ extension Fixture {
                      - [PR #41](https://github.com/example/pebble-puzzles/pull/41)
                      - [CI run, all green](https://github.com/example/pebble-puzzles/actions/runs/1001)
                      - Screenshots: factory/workstreams/W-002-offline-streak-sync/
+
+                     | Check | Result |
+                     |---|---|
+                     | Unit tests | 412 passed |
+                     | Airplane mode on both simulators | streak kept |
+
+                     **Not checked:** a real phone on a train.
                      """,
                      onYes: "Merge to develop, release to main and deploy web; check health and version.", onNo: "Hold it and ask what to change."),
             decision("D-0008", "promote-ship-gate", title: "Stop asking before each ship? You'd still be told.", kind: "promote",

@@ -146,6 +146,11 @@ A line in the briefing alone is never a way to ask (D81).
   and `workstreams: [...]`, with the next free D-number. It is your own instruction: it holds
   even where the mandate keeps shipping off. The CEO acts on it first and ships the way the
   factory ships.
+- **The merge after your yes.** A `yes` on a `ship` decision (yours or the CEO's question) makes
+  the merge the CEO's own: `## On yes` says what it will do, never commands for you to run. On
+  every run while that work is still in `ship`, Meatproxy also allows `git merge` (and
+  `git -C <repo> merge` for each repo in the factory folder, by its exact path) on top of the
+  project's allowlist. A `deny` in the allowlist still wins.
 
 - **Work on shared infrastructure** (v6): CI runners, servers, the devops repository are never the CEO's own.
   It files a to-do with `for: devops`, with `## Why` and `## How` written for the DevOps agent, and names no

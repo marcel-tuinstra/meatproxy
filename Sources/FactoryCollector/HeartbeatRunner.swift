@@ -34,6 +34,23 @@ public final class HeartbeatRunner: @unchecked Sendable {
         public var jsonSchema: String? = nil
         /// false: the run keeps no session (--no-session-persistence), so it never shows on a floor or in a digest
         public var persist = true
+        /// allowed on this run only, on top of the project's allowlist (--allowedTools): a merge after your yes
+        public var allow: [String] = []
+    }
+    /// What a run may do after you said yes to a ship question: merge, from inside a repo or as `git -C <repo> merge`
+    /// with the repo's exact path (a `*` before `merge` would let options such as `-c` through). The repos are the
+    /// factory folder and the git repos up to two folders below it. A project that denies it keeps it denied.
+    public static func mergeRules(root: String) -> [String] {
+        let fm = FileManager.default
+        func isRepo(_ p: String) -> Bool { fm.fileExists(atPath: (p as NSString).appendingPathComponent(".git")) }
+        func dirs(_ p: String) -> [String] {
+            ((try? fm.contentsOfDirectory(atPath: p)) ?? []).filter { !$0.hasPrefix(".") }.sorted()
+                .map { (p as NSString).appendingPathComponent($0) }
+                .filter { var d: ObjCBool = false; return fm.fileExists(atPath: $0, isDirectory: &d) && d.boolValue }
+        }
+        let below = dirs(root).flatMap { [$0] + dirs($0) }
+        let repos = ([root] + below).filter(isRepo).filter { !$0.contains(" ") && !$0.contains(",") && !$0.contains(")") }
+        return ["Bash(git merge:*)"] + repos.map { "Bash(git -C \($0) merge:*)" }
     }
     public typealias Resolve = @Sendable (Request) -> Launch?
 
@@ -81,10 +98,21 @@ public final class HeartbeatRunner: @unchecked Sendable {
         return r.runtime == .claude
             ? ["-p", r.prompt] + mode + output + ["--max-turns", String(r.maxTurns)] + budget + (r.persist ? [] : ["--no-session-persistence"])
                 + (r.settings.map { ["--settings", $0.path] } ?? [])
+                + (r.allow.isEmpty ? [] : ["--allowedTools", r.allow.joined(separator: ",")])
                 + (model.map { ["--model", $0] } ?? []) + (effort.map { ["--effort", $0] } ?? [])
             // a factory's folder or the Server room's workspace need not be a git repo of its own
             : ["exec", "-s", "workspace-write", "--skip-git-repo-check"] + (r.network ? ["-c", "sandbox_workspace_write.network_access=true"] : [])
                 + (model.map { ["-m", $0] } ?? []) + (effort.map { ["-c", "model_reasoning_effort=\"\($0)\""] } ?? []) + [r.prompt]
+    }
+
+    /// What the CEO is told on a run that may merge: which yeses, and how. Empty when no yes waits to be merged.
+    static func mergePrompt(_ factory: Factory) -> String {
+        let yes = factory.approvedShips
+        guard !yes.isEmpty else { return "" }
+        let what = yes.map { "\($0.id) (\($0.workstreams.joined(separator: ", ")))" }.joined(separator: ", ")
+        return " The user said yes to \(what): this run may merge. Merge each branch into the main branch yourself now"
+            + " (git merge --no-ff, from inside the repo or as git -C <the repo's full path> merge), run the tests on main, and move the"
+            + " workstream on as your playbook says. A merge that conflicts or fails its tests: abort it and say so in a new decision."
     }
 
     /// What the CEO is told about ideas of its own, on a run nothing urgent started and as far as the mandate leaves room;
@@ -145,6 +173,9 @@ public final class HeartbeatRunner: @unchecked Sendable {
         the narrowest allow entry for it (an environment variable in front of a command needs its own entry), and go on with \
         other work. Ask the user to do something by hand only when no agent can (sign in, a password, a device, money). Never name a specific \
         agent or tool for it; an open to-do of yours that still does, withdraw it and file it again with for: devops. \
+        A ship decision asks for the user's yes; after that yes the merge is yours, never the user's: ## On yes says what \
+        you will do, not commands for them to run. Meatproxy allows git merge on the runs after their yes, until the work \
+        leaves ship.\(mergePrompt(factory))
         Give every decision a you: line in its front matter (contract v8): one plain sentence that says exactly what the user \
         does ("Approve: …", "Run this one command: …", "Sign in to … and press Done"); Meatproxy shows it first. When \
         factory/contract.yml declares a version below 8, raise it to 8.
@@ -370,10 +401,11 @@ public final class HeartbeatRunner: @unchecked Sendable {
         // a dig in the mine reads only its own folder and answers in JSON (see MineRoom)
         let mine = MineRoom.isFolder(root)
         if mine { run.warning = nil }
-        let request = mine ? MineRoom.request(root: root, heartbeat: heartbeat, reason: reason)
+        var request = mine ? MineRoom.request(root: root, heartbeat: heartbeat, reason: reason)
             : Request(runtime: heartbeat.runtime, prompt: Self.prompt(root: root, name: name, reason: reason),
                       maxTurns: heartbeat.maxTurns, settings: allowlist, network: EngineRoom.isFolder(root),
                       model: pick.model, effort: pick.effort)
+        if !mine, !EngineRoom.isFolder(root), !FactoryFinder.read(root: root).approvedShips.isEmpty { request.allow = Self.mergeRules(root: root) }
         guard let launch = resolve(request) else {
             run.ended = now; run.outcome = .failed; run.detail = "\(heartbeat.runtime.label) is not installed"
             state.runs = Array((state.runs + [run]).suffix(20)); writeState(root, state)

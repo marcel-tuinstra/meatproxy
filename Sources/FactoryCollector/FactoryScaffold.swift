@@ -170,7 +170,8 @@ public enum FactoryScaffold {
            - on its own branch, with tests added or updated;
            - \(test);
            - commit with a clear message.
-        4. When a workstream is done and tested, ask with a `ship` decision. Do not push.
+        4. When a workstream is done and tested, ask with a `ship` decision. Do not push. After the user's yes the merge
+           is yours: Meatproxy allows `git merge` on the runs after it. `## On yes` says what you will do.
         5. Anything you were denied, or could not verify, goes in the briefing. A command your project's allowlist
            refuses is a to-do with `for: devops` that adds the narrowest allow entry. Anything only the user can do
            (sign in, a password, a device) is a to-do: a decision with `kind: todo` and `## How`. Never ask the
