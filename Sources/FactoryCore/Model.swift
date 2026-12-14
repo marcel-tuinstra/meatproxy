@@ -298,6 +298,8 @@ public struct World: Sendable, Hashable {
         public init(lessons: Int = 0, digging: Bool = false, next: Date? = nil) { self.lessons = lessons; self.digging = digging; self.next = next }
     }
     public var mineLook = MineLook()
+    /// the runtimes whose CLI is signed out: every run on them waits, so it heads Needs you
+    public var signIns: [SignIn] = []
     /// The DevOps agent's state as Orbit shows it at the black hole (nil: switched off): working while it runs, waiting
     /// while it has a question for you.
     public var opsState: SessionState?
@@ -329,7 +331,8 @@ public struct World: Sendable, Hashable {
         let sessions = waitingSessions.map { NeedsYou.session($0.project, $0.session) }
         let questions = (projects + [ops, mine].compactMap { $0 }).flatMap { p in (p.factory?.openDecisions ?? []).map { NeedsYou.decision(p, $0) } }
         let releases = projects.compactMap { p in p.factory.flatMap { f in f.readyToRelease.isEmpty ? nil : NeedsYou.release(p, f.readyToRelease) } }
-        return (questions + releases + sessions).enumerated().sorted {
+        let signIns = signIns.map { NeedsYou.signIn($0) }
+        return (signIns + questions + releases + sessions).enumerated().sorted {
             ($0.element.group.rawValue, $0.element.since, $0.offset) < ($1.element.group.rawValue, $1.element.since, $1.offset)
         }.map(\.element)
     }
@@ -348,30 +351,46 @@ public struct World: Sendable, Hashable {
     }
 }
 
-/// One thing that waits for you: a session, a yes/no question or to-do from a factory's CEO, or finished work that
-/// waits for your release (D81).
+/// A runtime's CLI that is signed out (its login expired), and since when Meatproxy knows.
+public struct SignIn: Sendable, Hashable {
+    public var runtime: Heartbeat.Runtime
+    public var since: Date
+    public init(runtime: Heartbeat.Runtime, since: Date) { self.runtime = runtime; self.since = since }
+}
+
+/// One thing that waits for you: a session, a yes/no question or to-do from a factory's CEO, finished work that
+/// waits for your release (D81), or a CLI to sign in to again.
 public enum NeedsYou: Sendable, Identifiable {
     case session(Project, Session)
     case decision(Project, FactoryDecision)
     case release(Project, [Workstream])
+    case signIn(SignIn)
 
     public var id: String {
         switch self {
         case .session(_, let s): "session:" + s.id
         case .decision(let p, let d): "decision:" + p.id + "/" + d.id
         case .release(let p, _): "release:" + p.id
+        case .signIn(let s): "signin:" + s.runtime.rawValue
         }
     }
     public var project: Project {
-        switch self { case .session(let p, _), .decision(let p, _), .release(let p, _): p }
+        switch self {
+        case .session(let p, _), .decision(let p, _), .release(let p, _): p
+        case .signIn(let s): Project(id: "signin:" + s.runtime.rawValue, provider: s.runtime == .claude ? .claude : .chatgpt, root: "",
+                                     name: s.runtime.label, isChat: false, sessions: [])
+        }
     }
     public var title: String {
         switch self {
         case .session(_, let s): s.title
         case .decision(_, let d): d.title
         case .release(_, let ws): NeedsYou.releaseTitle(ws)
+        case .signIn(let s): "Sign in to \(s.runtime.label) again"
         }
     }
+    /// a sign-in has its own button in the list: N and Next walk past it, so they never start a login
+    public var isSignIn: Bool { if case .signIn = self { return true }; return false }
     /// "Release Sharper hint arrows", or for several "Release 2 finished pieces": what it is, never its W-id.
     public static func releaseTitle(_ ws: [Workstream]) -> String {
         ws.count == 1 ? "Release " + (ws[0].title.isEmpty ? ws[0].id : ws[0].title) : "Release \(ws.count) finished pieces"
@@ -382,10 +401,10 @@ public enum NeedsYou: Sendable, Identifiable {
     }
     /// The groups of Needs you, in their order.
     public enum Group: Int, Sendable, Comparable {
-        case factories, serverRoom, mine, chats
+        case signIn, factories, serverRoom, mine, chats
         public static func < (a: Group, b: Group) -> Bool { a.rawValue < b.rawValue }
         public var label: String {
-            switch self { case .factories: "Factories"; case .serverRoom: "Server room"; case .mine: "The mine"; case .chats: "Chats" }
+            switch self { case .signIn: "Sign in"; case .factories: "Factories"; case .serverRoom: "Server room"; case .mine: "The mine"; case .chats: "Chats" }
         }
     }
     public var group: Group {
@@ -393,6 +412,7 @@ public enum NeedsYou: Sendable, Identifiable {
         case .decision(let p, _): p.id == World.opsID ? .serverRoom : p.id == World.mineID ? .mine : .factories
         case .release: .factories
         case .session: .chats
+        case .signIn: .signIn
         }
     }
     /// how long it has waited: a session since its last action, a question since it was asked
@@ -401,6 +421,7 @@ public enum NeedsYou: Sendable, Identifiable {
         case .session(_, let s): s.lastAt
         case .decision(_, let d): d.asked ?? .distantPast
         case .release(_, let ws): ws.compactMap(\.lastMoved).max() ?? .distantPast
+        case .signIn(let s): s.since
         }
     }
 }

@@ -35,6 +35,13 @@ public struct TerminalCommand: Equatable, Sendable {
         return TerminalCommand(title: "ssh \(name)", executable: "/usr/bin/ssh", args: [host], cwd: NSHomeDirectory())
     }
 
+    /// Signs a runtime's CLI in again: `claude auth login` or `codex login`, in your home folder. It opens the browser
+    /// for the login; nothing of it passes through Meatproxy. nil when the CLI is missing.
+    public static func signIn(_ r: Heartbeat.Runtime, cli: (String) -> String? = HeartbeatRunner.cli) -> TerminalCommand? {
+        guard let exe = cli(r == .claude ? "claude" : "codex") else { return nil }
+        return TerminalCommand(title: "Sign in · \(r.label)", executable: exe, args: r == .claude ? ["auth", "login"] : ["login"], cwd: NSHomeDirectory())
+    }
+
     /// Follows a log as it grows (a CEO's or the DevOps agent's run). nil when the file is not there.
     public static func follow(_ path: String, title: String) -> TerminalCommand? {
         guard FileManager.default.fileExists(atPath: path) else { return nil }

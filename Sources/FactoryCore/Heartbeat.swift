@@ -162,6 +162,29 @@ public enum WakeReason: Codable, Equatable, Sendable {
         }
     }
 
+    /// One run for two wakes (a wake that a signed-out run lost, and one that came since): the one that says more wins,
+    /// and two of the same kind keep every id. The run reads all answers, ideas and alerts anyway.
+    public static func merged(_ kept: WakeReason, _ new: WakeReason) -> WakeReason {
+        func ids(_ a: [String], _ b: [String]) -> [String] { a + b.filter { !a.contains($0) } }
+        switch (kept, new) {
+        case (.answered(let a), .answered(let b)): return .answered(ids(a, b))
+        case (.idea(let a), .idea(let b)): return .idea(ids(a, b))
+        case (.alert(let a), .alert(let b)): return .alert(ids(a, b))
+        case (.devops(let a), .devops(let b)): return .devops(ids(a, b))
+        case (.sentry(let a), .sentry(let b)): return .sentry(ids(a, b))
+        case (.tracker(let a), .tracker(let b)): return .tracker(ids(a, b))
+        default: return kept.weight >= new.weight ? kept : new
+        }
+    }
+    /// how much a wake says: something you did or something broken, then Run now, then the clock
+    var weight: Int {
+        switch self {
+        case .schedule, .caughtUp: 0
+        case .runNow: 1
+        default: 2
+        }
+    }
+
     /// Whether the CEO has time for ideas of its own: not when something you did or something broken woke it.
     public var leavesRoomForIdeas: Bool {
         switch self {
@@ -200,6 +223,8 @@ public struct HeartbeatRun: Codable, Equatable, Sendable {
     public var warning: String?
     /// the model and effort it ran with, when not the runtime's default (D70)
     public var model: String?
+    /// it failed because the runtime's CLI is signed out: it is no run of the day's, and what woke it is kept
+    public var signedOut: Bool?
     public init(started: Date, ended: Date? = nil, reason: WakeReason, outcome: Outcome, detail: String? = nil) {
         self.started = started; self.ended = ended; self.reason = reason; self.outcome = outcome; self.detail = detail
     }
@@ -248,8 +273,12 @@ public enum Block: Equatable, Sendable {
     case providerDown(String)
     /// the factory has no starter files yet (D76): its CEO would have no playbook to follow
     case notSetUp
+    /// the runtime's CLI is signed out (its login expired): no run starts on it until you sign in again
+    case signedOut(Heartbeat.Runtime)
 
-    public var waitsForYou: Bool { if case .held = self { return true }; return false }
+    public var waitsForYou: Bool {
+        switch self { case .held, .signedOut: true; default: false }
+    }
     public var text: String {
         let f = DateFormatter(); f.dateFormat = "HH:mm"
         switch self {
@@ -262,6 +291,7 @@ public enum Block: Equatable, Sendable {
         case .takenOver: return "In your hands: you took over in the terminal"
         case .providerDown(let name): return "\(name) is down on its status page: the run waits until it is back"
         case .notSetUp: return "Not set up yet: create its starter files first"
+        case .signedOut(let r): return "\(r.label) is signed out: runs wait until you sign in again. What woke them still goes."
         }
     }
 }

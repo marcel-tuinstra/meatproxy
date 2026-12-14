@@ -34,6 +34,8 @@ public final class WorldController {
     public var onStatus: ((String?) -> Void)?
     /// the campus's hover title, for the HUD's tooltip
     public var onHoverTitle: ((HoverTitle?) -> Void)?
+    /// a sign-in that waits was opened (⌘K, a menu): the app starts the CLI's login in its terminal
+    public var onSignIn: ((Heartbeat.Runtime) -> Void)?
     /// an effect shows on the campus: kind, title, meaning (D78)
     public var onEffect: ((String, String, String) -> Void)?
 
@@ -504,7 +506,8 @@ public final class WorldController {
     /// The Needs-you counter (D25): the next thing that waits, a session on its floor or as its planet, or a factory's
     /// question in the inspector.
     public func nextWaiting() {
-        let list = world.needsYou
+        // a sign-in has its own button: N never starts a login
+        let list = world.needsYou.filter { !$0.isSignIn }
         guard !list.isEmpty else { return }
         needsIndex = (needsIndex + 1) % list.count
         open(list[needsIndex])
@@ -515,6 +518,7 @@ public final class WorldController {
         case .session(_, let s): select(session: s.id)
         case .decision(let p, let d): select(decision: d.id, in: p.id)
         case .release(let p, _): enterFloor(p.id)
+        case .signIn(let s): onSignIn?(s.runtime)
         }
     }
 
