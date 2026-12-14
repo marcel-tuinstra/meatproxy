@@ -120,6 +120,7 @@ final class AppModel: ObservableObject {
     /// alerts as notifications (D49), from server checks and site checks, without crying wolf
     let alerts = AlertCenter()
     private let alertTracker = AlertTracker()
+    private var downPatience = DownPatience()
     /// One server check kept for the detail screen's history.
     struct ServerSample { let at: Date; let metrics: ServerMetrics }
     /// the last two hours of each server's numbers (one check a minute)
@@ -373,6 +374,8 @@ final class AppModel: ObservableObject {
             w.mineLook = mineLook
             // window shots: Claude Code signed out, without touching a login
             if debugSignedOut { w.signIns = [SignIn(runtime: .claude, since: Date().addingTimeInterval(-3 * 3600))] }
+            if debugOpsHeld { w.opsHeld = OpsHeld(requests: ["Let Pebble Puzzles read its nightly build log", "Find out why the trusted CI job keeps hitting its 60-minute limit"],
+                                                  since: Date().addingTimeInterval(-3 * 3600), limit: "6 of 6 automatic runs used today") }
             // and a made-up logo on the demo factory (a pebble), so the logo shows in screenshots
             for b in w.buildings.indices { for p in w.buildings[b].projects.indices where w.buildings[b].projects[p].root == Fixture.factoryRoot {
                 w.buildings[b].projects[p].logo = Self.demoLogo
@@ -416,6 +419,7 @@ final class AppModel: ObservableObject {
                 w.mine = self.mineProject()
                 w.mineLook = self.mineLook
                 w.signIns = self.heartbeats.runner.signIns()
+                w.opsHeld = self.opsHeld()
                 self.markLiveRuns(&w)
                 self.apply(w)
             }
@@ -590,6 +594,7 @@ final class AppModel: ObservableObject {
     private var seenSignIns: Set<String>?
     /// window shots: Claude Code signed out
     var debugSignedOut = false
+    var debugOpsHeld = false
 
     /// Signs a runtime's CLI in again in the terminal (its login opens the browser). Closing the tab looks at once.
     func signIn(_ r: Heartbeat.Runtime) {
@@ -642,6 +647,7 @@ final class AppModel: ObservableObject {
             switch n {
             case .release: what = "Ready to release"
             case .decision(_, let d): what = d.isTodo ? "A to-do for you" : "A question for you"
+            case .opsHeld: what = "DevOps is out of runs"
             case .session, .signIn: what = ""
             }
             alerts.post(title: n.title, body: "\(n.project.name) · \(n.detail)", key: "needs:" + n.id, kind: .warn, subtitle: "Needs you · " + what)
@@ -708,6 +714,8 @@ final class AppModel: ObservableObject {
             guard let c = serverConfigs.first(where: { $0.id == s.id }), c.alertsOn else { continue }
             if let e = alertTracker.observe(s.id, name: s.name, state: s.state, detail: s.detail) { raise(e) }
         }
+        let watched = world.servers.filter { s in serverConfigs.contains { $0.id == s.id && $0.alertsOn } }
+        for e in downPatience.due(everythingDown: watched.count > 1 && watched.allSatisfy { $0.state == .down }) { devopsAlert(e) }
     }
 
     private func recordHistory(now: Date = Date()) {
@@ -867,6 +875,7 @@ final class AppModel: ObservableObject {
     func checkSites() {
         let urls = serverConfigs.filter(\.alertsOn).flatMap(\.siteURLs)
         alertTracker.forget(except: Set(serverConfigs.map(\.id) + urls))
+        downPatience.forget(except: Set(serverConfigs.map(\.id) + urls))
         guard !fixture, !urls.isEmpty else { return }
         Task {
             for u in urls {
@@ -878,10 +887,10 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// An alert: a notification (when on), and the DevOps agent wakes for it (D49).
+    /// An alert: a notification (when on) at once, and the DevOps agent wakes for it (D49) when it lasts.
     private func raise(_ e: AlertEvent) {
         if projectSettings.devops.notify { alerts.post(e) }
-        devopsAlert(e)
+        if let e = downPatience.take(e) { devopsAlert(e) }
     }
 
     /// An alert for the DevOps agent: filed in its workspace, and it wakes at once (when it is on and wakes on alerts).
@@ -929,6 +938,12 @@ final class AppModel: ObservableObject {
     var devopsState: HeartbeatState? {
         guard projectSettings.devops.enabled else { return nil }
         return heartbeats.state(EngineRoom.folder.path, heartbeat: projectSettings.devops.heartbeat, pauseAll: projectSettings.pauseAll)
+    }
+
+    /// The DevOps agent out of runs (or money) for today while requests from factories are open.
+    private func opsHeld() -> OpsHeld? {
+        guard let st = devopsState, !st.running, let b = st.blocked else { return nil }
+        switch b { case .dailyCap, .costCap: return OpsHeld(blocked: b, requests: EngineRoom.openRequests()); default: return nil }
     }
 
     func runDevOpsNow() {

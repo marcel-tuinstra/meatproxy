@@ -55,6 +55,36 @@ public final class AlertTracker: @unchecked Sendable {
     }
 }
 
+/// What the DevOps agent wakes for. You hear about a server at once; the agent's run costs money and one of its few
+/// runs a day, so something that is down wakes it only when it stays down for a while. One that is back sooner never
+/// reaches it. Neither does an outage of everything at once: that is this Mac's connection, and the agent has no
+/// other way to the servers.
+public struct DownPatience: Sendable {
+    public static let wait: TimeInterval = 5 * 60
+    private var held: [String: AlertEvent] = [:]
+    public init() {}
+
+    /// An alert just raised: the event to hand to the agent now, or nil while it waits (or came and went).
+    public mutating func take(_ e: AlertEvent) -> AlertEvent? {
+        switch e.kind {
+        case .down: held[e.key] = e; return nil
+        case .recovered: return held.removeValue(forKey: e.key) == nil ? e : nil
+        case .warn: return e
+        }
+    }
+
+    /// What has been down long enough by now. Call it after every round of checks.
+    public mutating func due(now: Date = Date(), everythingDown: Bool = false) -> [AlertEvent] {
+        guard !everythingDown else { return [] }
+        let out = held.values.filter { now.timeIntervalSince($0.at) >= Self.wait }.sorted { ($0.at, $0.key) < ($1.at, $1.key) }
+        for e in out { held[e.key] = nil }
+        return out
+    }
+
+    /// Something that is no longer checked is forgotten.
+    public mutating func forget(except keys: Set<String>) { held = held.filter { keys.contains($0.key) } }
+}
+
 /// One look at a public address: does it answer, and how long its TLS certificate is still valid.
 public struct SiteCheck: Equatable, Sendable {
     public var url: String

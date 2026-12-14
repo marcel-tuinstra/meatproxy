@@ -177,6 +177,11 @@ public final class HeartbeatRunner: @unchecked Sendable {
         A ship decision asks for the user's yes; after that yes the merge is yours, never the user's: ## On yes says what \
         you will do, not commands for them to run. Meatproxy allows git merge on the runs after their yes, until the work \
         leaves ship.\(mergePrompt(factory))
+        Work that is approved and not started (phase plan) is a queue: start it in the order the user approved it, and \
+        their own ideas before ideas of yours, unless they gave another order. Name the whole queue, in order, in a plan \
+        question and in the briefing's Next line; never leave a piece out. A piece that waits for something says in its \
+        latest log line what it waits for now: when that has changed (a budget, a permission, a report that came in), add \
+        a line on this run. Two open workstreams about the same thing: keep one, set the other to dropped and say why.
         Give every decision a you: line in its front matter (contract v8): one plain sentence that says exactly what the user \
         does ("Approve: …", "Run this one command: …", "Sign in to … and press Done"); Meatproxy shows it first. When \
         factory/contract.yml declares a version below 8, raise it to 8.

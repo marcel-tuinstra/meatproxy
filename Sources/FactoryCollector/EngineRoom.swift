@@ -311,6 +311,17 @@ public enum EngineRoom {
             }
     }
 
+    /// The open requests from factories, oldest first: work that waits for the agent's next run.
+    public static func openRequests(at folder: URL = folder) -> [(title: String, at: Date?)] {
+        let dir = folder.appendingPathComponent("alerts")
+        return ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasPrefix("A-") && $0.hasSuffix(".md") }.sorted()
+            .compactMap { name in
+                guard let t = try? String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8), let (fm, _) = FactoryText.frontMatter(t),
+                      FactoryText.optional(fm["status"]) == "open", FactoryText.optional(fm["kind"]) == "request" else { return nil }
+                return (FactoryText.optional(fm["title"]) ?? name, FactoryText.date(fm["at"]))
+            }
+    }
+
     /// The newest ops action at or after `since` (D87): which server the DevOps agent works on right now.
     public static func lastAction(since: Date, at folder: URL = folder) -> (server: String, at: Date)? {
         guard let t = try? String(contentsOf: folder.appendingPathComponent("journal/actions.log"), encoding: .utf8) else { return nil }

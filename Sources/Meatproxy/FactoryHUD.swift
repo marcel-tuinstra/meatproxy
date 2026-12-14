@@ -237,25 +237,37 @@ private struct WorkTab: View {
     let project: Project
     let factory: Factory
     var body: some View {
-        let streams = factory.activeWorkstreams
-        SectionHead("Workstreams · \(streams.count)") {
-            let dropped = factory.workstreams.count - streams.count
-            if dropped > 0 { Text("\(dropped) dropped").font(.s12).foregroundStyle(Color.muted) }
-        }
-        if streams.isEmpty { Text("No workstream yet: the CEO opens one for each piece of work.").font(.s13).foregroundStyle(Color.muted) }
+        // what runs first, then what is planned; finished work folds away, so it never hides what is still going
+        let going = factory.workInProgress, planned = factory.workPlanned, done = factory.workDone
+        let dropped = factory.workstreams.count - factory.activeWorkstreams.count
         let ready = factory.readyToRelease
         if !ready.isEmpty { ReleaseCard(project: project, workstreams: ready) }
-        ForEach(streams) { w in
-            let asks = factory.openDecisions.filter { $0.workstreams.contains(w.id) || w.decisions.contains($0.id) }
-            Button { model.controller.select(workstream: w.id, in: project.id) } label: {
-                WorkstreamRow(workstream: w, waits: asks.isEmpty ? nil : asks.allSatisfy(\.isTodo) ? "A to-do waits for you" : "Waits for your answer",
-                              ready: ready.contains { $0.id == w.id }, factory: factory).contentShape(Rectangle())
-            }.buttonStyle(CardPressStyle())
+        Eyebrow("In progress · \(going.count)")
+        if going.isEmpty {
+            Text(factory.activeWorkstreams.isEmpty ? "No workstream yet: the CEO opens one for each piece of work." : "Nothing is being built right now.")
+                .font(.s13).foregroundStyle(Color.muted)
         }
+        rows(going)
+        if !planned.isEmpty {
+            Eyebrow("Planned · \(planned.count)").padding(.top, 4)
+            rows(planned)
+        }
+        if !done.isEmpty { Fold(title: "Done · \(done.count)") { VStack(alignment: .leading, spacing: 10) { rows(done) } }.padding(.top, 4) }
+        if dropped > 0 { Text("\(dropped) dropped").font(.s12).foregroundStyle(Color.muted) }
         Eyebrow("Sessions · \(project.sessions.count)").padding(.top, 4)
         if project.sessions.isEmpty { Text("No session in the last 8 hours.").font(.s13).foregroundStyle(Color.muted) }
         ForEach(project.sessions) { session in
             Button { model.controller.select(session: session.id) } label: { SessionCard(session: session) }.buttonStyle(CardPressStyle())
+        }
+    }
+
+    private func rows(_ streams: [Workstream]) -> some View {
+        ForEach(streams) { w in
+            let asks = factory.openDecisions.filter { $0.workstreams.contains(w.id) || w.decisions.contains($0.id) }
+            Button { model.controller.select(workstream: w.id, in: project.id) } label: {
+                WorkstreamRow(workstream: w, waits: asks.isEmpty ? nil : asks.allSatisfy(\.isTodo) ? "A to-do waits for you" : "Waits for your answer",
+                              devops: factory.waitsForDevOps(w), ready: factory.readyToRelease.contains { $0.id == w.id }, factory: factory).contentShape(Rectangle())
+            }.buttonStyle(CardPressStyle())
         }
     }
 }
@@ -267,6 +279,8 @@ struct WorkstreamRow: View {
     let workstream: Workstream
     /// what it waits for: "Waits for your answer", "A to-do waits for you"
     var waits: String? = nil
+    /// the to-do it waits for at the DevOps agent
+    var devops: FactoryDecision? = nil
     var ready = false
     /// the factory, to count the workstream's readable screenshots (contract v7)
     var factory: Factory? = nil
@@ -287,6 +301,13 @@ struct WorkstreamRow: View {
                     PixelIcon("bang", color: .signal)
                     Text(waits).font(.s13m).foregroundStyle(Color.inkText)
                 }
+            }
+            if let devops {
+                HStack(spacing: 6) {
+                    PixelIcon("server", color: .inkText)
+                    Text("Waits for DevOps · \(devops.id)").font(.s13m).foregroundStyle(Color.inkText)
+                }
+                .help(devops.title)
             }
             if ready {
                 HStack(spacing: 6) {
