@@ -5,7 +5,7 @@ import FactoryCore
 /// the servers snapshot, the alerts, the agent's decisions and its journal.
 public enum EngineRoom {
     public static let contract = "meatproxy-engine-room"
-    public static let version = 4
+    public static let version = 5
     public static let displayName = "Server room"
 
     public static var folder: URL { AppSupport.folder.appendingPathComponent("engine-room") }
@@ -48,7 +48,7 @@ public enum EngineRoom {
 
     /// The workspace's own copy of the formats (docs/contracts/engine-room.md): what the agent writes, exactly.
     static let readme = """
-    # Server room workspace (meatproxy-engine-room v4)
+    # Server room workspace (meatproxy-engine-room v5)
 
     Meatproxy writes contract.yml, servers.json, this README, .claude/settings.json and alerts/. You write decisions/
     and journal/. Reach servers only with the ops tool (`Meatproxy --ops list`). Formats, exactly:
@@ -93,9 +93,34 @@ public enum EngineRoom {
     the factory; `## Why` and `## How` say what and how). Meatproxy hands it to you on its own (v3): the user has not
     read it yet. Do what the ops tool and each server allow. What is beyond that (code in a repository, a setting you
     cannot reach, an action the tool does not have) becomes one decision for the user with a `you:` line. Then handle
-    the alert like any other. A request may also be about a factory's own project folder: a command its
-    `.claude/settings.json` does not allow. Add the narrowest allow entry there, keep `deny` as it is, check the
-    file is valid JSON, and say what you added under `## Agent`.
+    the alert like any other. A request may also be about a factory's own files on this Mac, such as a command its
+    `.claude/settings.json` does not allow: that is a question with `## Edits`, below.
+
+    ## A change to a factory's own files (v5)
+
+    You cannot write in a factory's project, and the user never edits these files by hand. File one yes/no question
+    (`kind: access`, not a to-do) with the exact change. Meatproxy shows it as + and - lines, and on yes writes exactly
+    that; you only check it on your next run. `### <path>` is the file's full path, then what is there now and what
+    replaces it, copied exactly, indentation included. Repeat for a second change. Give no steps and no commands.
+
+    ````markdown
+    you: "Approve: let Pebble run actionlint"     # in the front matter
+
+    ## Edits
+    ### /Users/me/Projects/pebble/.claude/settings.json
+    ```old
+          "Bash(npm test:*)",
+    ```
+    ```new
+          "Bash(npm test:*)",
+          "Bash(actionlint:*)",
+    ```
+    ````
+
+    The old text must be in the file exactly once. Only `.claude/settings.json`, `factory/CHARTER.md`,
+    `factory/contract.yml`, `AGENTS.md` and `CLAUDE.md` in a factory's folder can be changed this way. In settings.json
+    only the allow list can grow: add the narrowest allow entry, and leave `deny` and the rest as they are. Text that
+    contains three backticks goes in a fence of four.
 
     ## The journal: journal/YYYY-MM-DD.md (a second run that day -2)
 
@@ -172,7 +197,7 @@ public enum EngineRoom {
         func answer(_ id: String) throws {
             let note = auto
                 ? "Meatproxy handed this to the Server room's DevOps agent as \(id) on its own, because it is a to-do for DevOps (not the user's answer). The agent works on it within what each server allows and writes what it did in its journal; what it needs from the user comes back as its own question."
-                : "Sent to the Server room's DevOps agent as \(id). It works on it within what each server allows and writes what it did in its journal."
+                : "\(sentNote) as \(id). It works on it within what each server allows and writes what it did in its journal."
             try DecisionAnswer.answer(decision, yes: true, note: note, at: now, timeZone: timeZone)
         }
         if let id = requestID(from: from, at: folder) { try answer(id); return id }
@@ -198,7 +223,7 @@ public enum EngineRoom {
 
             A request from the \(name) factory (\(d.id)), \(auto ? "handed to you by Meatproxy on its own" : "sent by the user from Meatproxy"). \
             Do what the ops tool and each server allow; anything beyond that becomes one decision for the user in decisions/, \
-            with a `you:` line that says in plain words exactly what they do (approve an action, run one command, give an \
+            with a `you:` line that says in plain words exactly what they do (approve an action or a file change, run one command, give an \
             access). Write what you did and found under ## Agent.
 
             ## Why
@@ -217,6 +242,8 @@ public enum EngineRoom {
         throw CocoaError(.fileWriteUnknown)
     }
 
+    /// how the answer starts on a to-do the user left to DevOps
+    static let sentNote = "Sent to the Server room's DevOps agent"
     /// The request already filed for a to-do (its `from:`), if any.
     static func requestID(from: String, at folder: URL) -> String? {
         let dir = folder.appendingPathComponent("alerts")
@@ -262,7 +289,9 @@ public enum EngineRoom {
             let id = FactoryText.optional(front["id"]) ?? String(name.prefix(6))
             let url = URL(fileURLWithPath: from)
             guard let text = try? String(contentsOf: url, encoding: .utf8),
-                  let d = FactoryText.decision(text, file: ""), d.isTodo, d.forDevOps,
+                  let d = FactoryText.decision(text, file: ""), d.isTodo,
+                  // one written for the user, which the user left to DevOps, is as much its work
+                  d.forDevOps || d.answer.hasPrefix(sentNote),
                   let out = DevOpsReport.written(text, alert: id, report: report),
                   (try? String(contentsOf: url, encoding: .utf8)) == text,
                   (try? out.write(to: url, atomically: true, encoding: .utf8)) != nil else { continue }

@@ -297,6 +297,9 @@ public struct FactoryDecision: Identifiable, Sendable, Hashable {
     /// a Server room fix the ops tool refuses (`action:`, engine room v4): `<server> <action> [args]`, which your yes
     /// lets run exactly once
     public var opsAction: String?
+    /// exact changes to a factory's own files (`## Edits`, engine room v5), which Meatproxy makes on your yes; empty when
+    /// the section is there but does not read as whole edits
+    public var edits: [FileEdit]?
     /// every workstream it is about (`workstreams: [W-002, W-003]`, v5); at least `workstream` when that is set
     public var workstreams: [String]
     /// the file's path relative to the project folder, "factory/decisions/D-0001-….md"
@@ -329,6 +332,7 @@ public struct FactoryDecision: Identifiable, Sendable, Hashable {
     public func yourStep(devopsOn: Bool) -> String? {
         if let you, !you.isEmpty { return you }
         if let a = opsAction, let server = a.split(separator: " ").first { return "Approve: let DevOps run this once on \(server)." }
+        if edits != nil { return "Approve: Meatproxy makes the change below." }
         guard isTodo else { return nil }
         if forDevOps {
             return devopsOn ? "Send it to the DevOps agent: it does the steps."
@@ -487,7 +491,10 @@ public enum FactoryText {
         if let r = v.range(of: #"\s+#.*$"#, options: .regularExpression) { v.removeSubrange(r) }
         v = v.trimmingCharacters(in: .whitespaces)
         if v.hasPrefix("#") { return "" }
-        if v.count >= 2, (v.hasPrefix("\"") && v.hasSuffix("\"")) || (v.hasPrefix("'") && v.hasSuffix("'")) { v = String(v.dropFirst().dropLast()) }
+        if v.count >= 2, v.hasPrefix("\""), v.hasSuffix("\"") {
+            // YAML's double quotes: \" and \\ stand for the character itself
+            v = String(v.dropFirst().dropLast()).replacingOccurrences(of: #"\\(["\\])"#, with: "$1", options: .regularExpression)
+        } else if v.count >= 2, v.hasPrefix("'"), v.hasSuffix("'") { v = String(v.dropFirst().dropLast()) }
         return v
     }
 
@@ -668,7 +675,7 @@ public enum FactoryText {
                                answered: date(fm["answered"]), why: s["why"] ?? "", evidence: s["evidence"] ?? "",
                                onYes: s["on yes"] ?? "", onNo: s["on no"] ?? "", answer: s["answer"] ?? "", how: s["how"] ?? "",
                                from: optional(fm["from"]), workstreams: list(fm["workstreams"]), file: file)
-            .with { $0.forWhom = optional(fm["for"]); $0.you = optional(fm["you"]); $0.opsAction = optional(fm["action"]); $0.target = optional(fm["target"]); $0.change = s["change"] ?? "" }
+            .with { $0.forWhom = optional(fm["for"]); $0.you = optional(fm["you"]); $0.opsAction = optional(fm["action"]); $0.target = optional(fm["target"]); $0.change = s["change"] ?? ""; $0.edits = FileEdit.parse(body) }
     }
 
     public static func idea(_ text: String, file: String) -> FactoryIdea? {

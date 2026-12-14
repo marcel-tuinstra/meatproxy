@@ -1,6 +1,6 @@
 # Meatproxy Server room contract
 
-**Name:** `meatproxy-engine-room` · **Current version:** 4 · **Owner:** this repository
+**Name:** `meatproxy-engine-room` · **Current version:** 5 · **Owner:** this repository
 
 The Server room's DevOps agent watches your servers and sites and may work on them
 semi-autonomously, as far as each server allows. This document is the contract between the
@@ -12,6 +12,7 @@ agent and Meatproxy. Anything that is not in it is not agreed.
 | 2 | 2026-11-24 | Requests: a factory's to-do for DevOps, sent by you, arrives as an alert with `kind: request` (D86). |
 | 3 | 2026-12-06 | Meatproxy hands a factory's to-do for DevOps to the agent on its own (no Send to DevOps press needed), once per to-do; every decision carries a `you:` line. |
 | 4 | 2026-12-06 | `action:` on a decision: your yes lets exactly that fix run once on a server that only allows diagnosing. `pin-image` and `pin-rollback`. |
+| 5 | 2026-12-14 | `## Edits` on a decision: your yes makes exactly that change to a factory's own files on this Mac. |
 
 ## The workspace
 
@@ -107,6 +108,22 @@ agent:
 say yes, Meatproxy records exactly that action in `~/Library/Application Support/Meatproxy/ops-grants.json`, outside
 the agent's workspace (its allowlist denies writing it). The ops tool then runs it once on that server, within a day,
 and logs `→ exit 0 (yes on D-NNNN)`. A different argument, a second run or a server left alone (`off`) is refused.
+
+**Your yes on a file change (v5).** The agent cannot write in a factory's project, and you never have to edit its
+permissions by hand. A missing allow entry or an approved charter text becomes a yes/no question with `## Edits`: for
+each change `### <full path>`, a fenced block marked `old` and one marked `new`. The card shows it as + and − lines. On
+yes **Meatproxy** writes exactly that (the agent gets no write access), and the agent checks it on its next run.
+
+- Only `.claude/settings.json`, `factory/CHARTER.md`, `factory/contract.yml`, `AGENTS.md` and `CLAUDE.md` in the folder
+  of a factory in Settings; no links that lead elsewhere. Code goes through a branch and a PR.
+- The old text must be there exactly once. When the file has changed since, nothing is answered or written, and the
+  card says so.
+- In `settings.json` only `permissions.allow` can grow, never with an entry that allows every command; `deny`, hooks
+  and the rest must stay the same, and the result must be valid JSON.
+- Either every file is written or none. The old files are kept in
+  `~/Library/Application Support/Meatproxy/file-edits/<time>-<D-id>/`, and each file is a line in `journal/actions.log`.
+
+The agent's own to-dos have no **Let DevOps do it**: that would only send them back to the agent.
 
 An argument is a unit or container name (letters, digits, `@ . _ : -`, at most 80); a stack is its folder name
 under `/var/www` (`a-z 0-9 - _`), and an image is `registry/path@sha256:<64 hex>`, never a tag. Anything else is

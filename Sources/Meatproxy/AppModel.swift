@@ -340,6 +340,34 @@ final class AppModel: ObservableObject {
 
                             ## On no
                             The alert stays; it asks again when the disk reaches 95%.
+                            """, "factory/decisions/D-0002-pebble-actionlint.md": """
+                            ---
+                            id: D-0002
+                            title: Let Pebble Puzzles check its workflow files on this Mac?
+                            kind: access
+                            you: "Approve: let Pebble Puzzles run actionlint"
+                            status: open
+                            asked: \(ISO8601DateFormatter().string(from: Date().addingTimeInterval(-1200)))
+                            ---
+
+                            ## Why
+                            Pebble Puzzles has a one-line CI fix ready, but may not run `actionlint` to check it. The command only reads files.
+
+                            ## Edits
+                            ### /demo/pebble-puzzles/.claude/settings.json
+                            ```old
+                                  "Bash(npm test:*)",
+                            ```
+                            ```new
+                                  "Bash(npm test:*)",
+                                  "Bash(actionlint:*)",
+                            ```
+
+                            ## On yes
+                            I check that the line is there and tell Pebble Puzzles.
+
+                            ## On no
+                            The fix waits until you check it yourself.
                             """]))
             w.mine = mineProject()
             w.mineLook = mineLook
@@ -1296,6 +1324,7 @@ final class AppModel: ObservableObject {
                        : "The mine never proposes it again."
         }
         let who = p.id == World.opsID ? "The DevOps agent" : "The CEO"
+        if p.id == World.opsID, d.edits != nil, yes { return "Meatproxy makes exactly this change now. The DevOps agent checks it \(pickUp(p))." }
         if d.isTodo {
             return yes ? "\(who) checks it \(pickUp(p)), and asks again if it is still missing."
                        : "\(who) leaves it until something changes."
@@ -1436,6 +1465,12 @@ final class AppModel: ObservableObject {
     func answer(_ decision: FactoryDecision, in project: Project, yes: Bool, note: String) async -> String? {
         guard let root = project.factory?.root, !decision.file.isEmpty else { return "This question has no file." }
         let url = URL(fileURLWithPath: root).appendingPathComponent(decision.file)
+        // a yes on a file change (engine room v5) is checked first: one that no longer fits is not answered
+        var edits: [FileEdits.Plan] = []
+        if yes, project.id == World.opsID, let asked = decision.edits, !fixture {
+            do { edits = try FileEdits.plan(asked, roots: projectSettings.projects.filter(\.factory).map(\.root)) }
+            catch { return error.localizedDescription }
+        }
         var result: String? = await Task.detached(priority: .userInitiated) {
             do { try DecisionAnswer.answer(url, yes: yes, note: note); return nil } catch { return error.localizedDescription }
         }.value
@@ -1444,6 +1479,11 @@ final class AppModel: ObservableObject {
         if result == nil, yes, project.id == World.opsID, decision.opsAction != nil, !fixture {
             do { if try !OpsGrants().grant(decision) { result = "Answered, but its action is not one the ops tool can run: the DevOps agent asks again." } }
             catch { result = "Answered, but the yes could not be saved for the ops tool: \(error.localizedDescription)" }
+        }
+        // and one on a file change makes exactly that change, now; the agent checks it on its run
+        if result == nil, !edits.isEmpty {
+            do { try FileEdits.apply(edits, decision: decision.id) }
+            catch { result = "Answered, but the change was not made: \(error.localizedDescription) The DevOps agent asks again." }
         }
         // your answer wakes the CEO a few minutes later (D47), unless the factory says otherwise
         let wakes = project.id == World.opsID ? projectSettings.devops.heartbeat.wakeOnAnswer : projectSettings.entry(project.root)?.heartbeat.wakeOnAnswer ?? false
