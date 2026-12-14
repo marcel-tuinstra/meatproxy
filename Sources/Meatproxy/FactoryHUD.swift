@@ -547,6 +547,7 @@ struct HeartbeatCard: View {
     @ViewBuilder private var status: some View {
         if state.running { Tag("Running", tone: .work, icon: "dot") }
         // "Waiting" is the word for what waits for you: a CEO that may not run now rests
+        else if case .signedOut? = state.blocked { Tag("Signed out", tone: .warn) }
         else if let b = state.blocked { Tag(b.waitsForYou ? "Held" : "Resting", tone: b.waitsForYou ? .warn : .neutral) }
         else if let last = state.last, last.outcome == .failed || last.outcome == .timedOut {
             Tag(last.detail?.contains("was closed") == true || Self.caughtUp(last) ? "Run skipped" : "Run failed", tone: .warn)
@@ -573,7 +574,9 @@ struct HeartbeatCard: View {
 
     /// the one problem of the last run, with its one fix; or that nothing needs doing
     @ViewBuilder private var problem: some View {
-        if let b = shownBlock {
+        if case .signedOut(let r)? = shownBlock {
+            fix(Block.signedOut(r).text, button: "Sign in again", warn: true) { model.signIn(r) }
+        } else if let b = shownBlock {
             let text = b.text.hasPrefix("Cooling down") ? "Automatic runs: \(b.text.prefix(1).lowercased() + b.text.dropFirst()). Run now starts one anyway." : b.text
             fix(text, button: b.waitsForYou ? "Resume" : nil, warn: b.waitsForYou) { model.resume(project) }
         } else if let last = state.last, last.outcome != .running {
@@ -1635,6 +1638,10 @@ struct OpsCard: View {
                     // a cooldown only holds the automatic runs back: Run now starts one anyway
                     Text(b.text.hasPrefix("Cooling down") ? "Automatic runs: \(b.text.prefix(1).lowercased() + b.text.dropFirst()). Run now starts one anyway." : b.text)
                         .font(.s13).foregroundStyle(b.waitsForYou ? Color.warn : Color.muted).fixedSize(horizontal: false, vertical: true)
+                    if case .signedOut(let r) = b {
+                        Button { model.signIn(r) } label: { SpelLabel("Sign in again", icon: "key", onYellow: true) }
+                            .buttonStyle(SpelButtonStyle(kind: .primary, size: .s))
+                    }
                 }
             }
             // what it may do, per server (D85): the autonomy each server gives it, set in Settings › Servers

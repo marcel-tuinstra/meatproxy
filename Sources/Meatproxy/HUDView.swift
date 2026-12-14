@@ -275,6 +275,7 @@ struct HUDView: View {
             else if step == "mine" { model.goMine() }
             // the miners at work (or not) without a real dig
             else if step == "mine:dig" || step == "mine:off" { model.debugDigging = step == "mine:dig"; model.refresh() }
+            else if step == "signedout" { model.debugSignedOut = true; model.refresh() }
             // "mine:press": the same as pressing Dig now (in the demo it reads nothing and costs nothing)
             else if step == "mine:press" { model.digNow() }
             else if step.hasPrefix("server:") { model.controller.select(server: String(step.dropFirst(7))) }
@@ -550,7 +551,8 @@ private struct QuestLog: View {
     var body: some View {
         let items = model.world.needsYou
         let here = self.here
-        let mine = here.map { h in items.filter(h.match) } ?? items
+        // a sign-in holds every run, so it shows on every floor too
+        let mine = here.map { h in items.filter { h.match($0) || $0.isSignIn } } ?? items
         let narrowed = here != nil && !all
         let shown = narrowed ? mine : items
         let step = model.walkStep ?? 0
@@ -562,7 +564,7 @@ private struct QuestLog: View {
                 Spacer(minLength: 0)
                 Button { model.nextPressed += 1; model.controller.nextWaiting() } label: { SpelLabel("Next", key: model.singleKeys ? "N" : nil) }
                     .buttonStyle(SpelButtonStyle(kind: .secondary, size: .s, pulse: model.nextPulse))
-                    .disabled(items.isEmpty)
+                    .disabled(items.allSatisfy(\.isSignIn))
                     .help(model.singleKeys ? "Go to the next one that waits for you (N)" : "Go to the next one that waits for you")
             }
             // D25's middle way (UX review 26 Nov): what is broken is no question for you, so it is one quiet line here,
@@ -586,9 +588,14 @@ private struct QuestLog: View {
                             if !narrowed && (k == 0 || shown[k - 1].group != item.group) {
                                 Eyebrow(item.group.label).padding(.top, k == 0 ? 0 : 6)
                             }
-                            Button { model.controller.open(item) } label: { QuestItem(item: item, selected: isOpen(item)) }
-                                .buttonStyle(CardPressStyle())
-                                .contextMenu { QuestMenu(item: item) }
+                            Group {
+                                if case .signIn(let s) = item { SignInItem(signIn: s) }
+                                else {
+                                    Button { model.controller.open(item) } label: { QuestItem(item: item, selected: isOpen(item)) }
+                                        .buttonStyle(CardPressStyle())
+                                        .contextMenu { QuestMenu(item: item) }
+                                }
+                            }
                                 // a new one slides in from the edge; an answered one folds away
                                 .transition(reduceMotion ? .identity : .asymmetric(insertion: .move(edge: .leading).combined(with: .opacity),
                                                                                   removal: .scale(scale: 0.94, anchor: .top).combined(with: .opacity)))
@@ -659,7 +666,37 @@ private struct QuestLog: View {
         case .decision(let p, let d): return s.decisionID == d.id && s.projectID == p.id
         case .session(_, let x): return s.sessionID == x.id
         case .release(let p, _): return s.projectID == p.id && s.decisionID == nil && s.sessionID == nil && s.workstreamID == nil
+        case .signIn: return false
         }
+    }
+}
+
+/// A CLI that is signed out: every run on it waits, so it says so and has its own button. The login runs in the
+/// terminal and opens the browser; when you are signed in, the item goes and the runs that waited start.
+private struct SignInItem: View {
+    @EnvironmentObject private var model: AppModel
+    let signIn: SignIn
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                QuestMarker(glyph: "key")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Sign in to \(signIn.runtime.label) again").font(.s15).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
+                    Text("Its login expired \(signIn.since.ago). Every run on it waits; what woke them still goes once you are signed in.")
+                        .font(.s13).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            Button { model.signIn(signIn.runtime) } label: { SpelLabel("Sign in again", icon: "key", onYellow: true) }
+                .buttonStyle(SpelButtonStyle(kind: .primary, size: .s, wide: true))
+                .help(signIn.runtime == .claude ? "Runs claude auth login in the terminal; it opens your browser" : "Runs codex login in the terminal; it opens your browser")
+        }
+        .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.surface))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.divider, lineWidth: 2))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.plinth).offset(y: 2))
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -712,7 +749,7 @@ private struct QuestItem: View {
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
     private var metaIcon: String {
-        switch item { case .session: "chat"; case .decision(let p, _): p.id == World.opsID ? "server" : p.id == World.mineID ? "pick" : "floor"; case .release: "floor" }
+        switch item { case .session: "chat"; case .decision(let p, _): p.id == World.opsID ? "server" : p.id == World.mineID ? "pick" : "floor"; case .release: "floor"; case .signIn: "key" }
     }
 }
 
@@ -723,6 +760,7 @@ extension NeedsYou {
         case .session: "help"
         case .decision(let p, let d): p.id == World.opsID ? "server" : p.id == World.mineID ? "pick" : d.isTodo ? "check" : "bang"
         case .release: "ship"
+        case .signIn: "key"
         }
     }
     /// what Copy says it copies
@@ -730,7 +768,7 @@ extension NeedsYou {
         switch self {
         case .session: "Copy Question"
         case .decision(_, let d): d.isTodo ? "Copy To-do" : "Copy Question"
-        case .release: "Copy Title"
+        case .release, .signIn: "Copy Title"
         }
     }
     /// what Copy puts on the pasteboard: what it asks (a chat: its last words), or the title
@@ -744,6 +782,7 @@ extension NeedsYou {
         case .session(_, let s): s.persona.name
         case .decision(_, let d): d.plainKind
         case .release: "done and tested"
+        case .signIn: "every run waits"
         }
     }
 }

@@ -222,6 +222,17 @@ final class AppModel: ObservableObject {
             if let id { self.settingsOpen = false; self.controller.select(server: id) }
         }
         alerts.onRunDevOps = { [weak self] in self?.runDevOpsNow() }
+        // a sign-in opened from ⌘K or a menu starts the login in the terminal; signed in again, the runs go
+        controller.onSignIn = { [weak self] r in self?.signIn(r) }
+        if fixture { heartbeats.isSignedIn = { _ in nil } }
+        heartbeats.signedInAgain = { [weak self] r in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.alerts.remove(["signin:" + r.rawValue])
+                self.status = "\(r.label) is signed in again: the runs that waited go now."
+                self.beat(); self.refresh()
+            }
+        }
         controller.onHoverTitle = { [weak self] t in if self?.hoverTitle != t { self?.hoverTitle = t } }
         controller.onEffect = { [weak self] kind, title, line in MainActor.assumeIsolated { self?.effectAppeared(kind, title, line) } }
         controller.onContext = { [weak self] t, p in
@@ -332,6 +343,8 @@ final class AppModel: ObservableObject {
                             """]))
             w.mine = mineProject()
             w.mineLook = mineLook
+            // window shots: Claude Code signed out, without touching a login
+            if debugSignedOut { w.signIns = [SignIn(runtime: .claude, since: Date().addingTimeInterval(-3 * 3600))] }
             // and a made-up logo on the demo factory (a pebble), so the logo shows in screenshots
             for b in w.buildings.indices { for p in w.buildings[b].projects.indices where w.buildings[b].projects[p].root == Fixture.factoryRoot {
                 w.buildings[b].projects[p].logo = Self.demoLogo
@@ -374,6 +387,7 @@ final class AppModel: ObservableObject {
                 w.opsState = self.opsOrbitState(w.ops)
                 w.mine = self.mineProject()
                 w.mineLook = self.mineLook
+                w.signIns = self.heartbeats.runner.signIns()
                 self.markLiveRuns(&w)
                 self.apply(w)
             }
@@ -545,6 +559,20 @@ final class AppModel: ObservableObject {
 
     /// what waited at the last look: the first look only learns, so a launch never sends a pile
     private var seenWaiting: Set<String>?
+    private var seenSignIns: Set<String>?
+    /// window shots: Claude Code signed out
+    var debugSignedOut = false
+
+    /// Signs a runtime's CLI in again in the terminal (its login opens the browser). Closing the tab looks at once.
+    func signIn(_ r: Heartbeat.Runtime) {
+        if fixture {
+            terminals.open(TerminalCommand(title: "Sign in · \(r.label)", executable: "/bin/echo", args: ["(demo) this would run: \(r == .claude ? "claude auth login" : "codex login")"], cwd: nil),
+                           icon: "person.badge.key")
+            return
+        }
+        guard let cmd = TerminalCommand.signIn(r) else { status = "\(r.label) is not installed on this Mac."; return }
+        terminals.open(cmd, icon: "person.badge.key") { [weak self] in self?.heartbeats.checkSignIn(force: true) }
+    }
     private var dockCount = 0
 
     /// every Needs you item at the last look, so a new one is said once (VoiceOver)
@@ -564,8 +592,18 @@ final class AppModel: ObservableObject {
             AccessibilityNotification.Announcement("Needs you: \(new.title), \(new.project.name)" + (more > 0 ? ", and \(more) more" : "")).post()
         }
         seenAll = all
+        // signed out: said once, whether or not Needs you notifies (every run waits for it); gone once signed in
+        let signIns = Set(items.filter(\.isSignIn).map(\.id))
+        if !fixture, let before = seenSignIns {
+            for n in items where n.isSignIn && !before.contains(n.id) {
+                alerts.post(title: n.title, body: "Every run on it waits until you do. Needs you has the button; what woke the runs still goes.",
+                            key: n.id, kind: .warn, subtitle: "Needs you · signed out")
+            }
+            alerts.remove(Array(before.subtracting(signIns)))
+        }
+        seenSignIns = signIns
         // questions, to-dos and releases; a chat that waits is the chat's own business
-        let notable = items.filter { if case .session = $0 { return false }; return true }
+        let notable = items.filter { if case .session = $0 { return false }; return !$0.isSignIn }
         let ids = Set(notable.map(\.id))
         defer { seenWaiting = ids }
         guard let seen = seenWaiting, !fixture else { return }
@@ -576,7 +614,7 @@ final class AppModel: ObservableObject {
             switch n {
             case .release: what = "Ready to release"
             case .decision(_, let d): what = d.isTodo ? "A to-do for you" : "A question for you"
-            case .session: what = ""
+            case .session, .signIn: what = ""
             }
             alerts.post(title: n.title, body: "\(n.project.name) · \(n.detail)", key: "needs:" + n.id, kind: .warn, subtitle: "Needs you · " + what)
         }
@@ -1368,6 +1406,7 @@ final class AppModel: ObservableObject {
 
     /// One tick of the heartbeat: start whoever is due, and redraw (last run, next beat, a countdown).
     func beat() {
+        heartbeats.checkSignIn()
         if projectSettings.devops.enabled, heartbeats.state(EngineRoom.folder.path, heartbeat: projectSettings.devops.heartbeat).next != nil { prepareEngineRoomIfStale() }
         let names = Dictionary(world.projects.map { ($0.root, $0.name) }, uniquingKeysWith: { a, _ in a })
         heartbeats.tick(projectSettings, names: names) { [weak self] root, run in
@@ -1376,7 +1415,7 @@ final class AppModel: ObservableObject {
                 self.refresh()
                 if root == self.heartbeats.mineFolder.path { self.digEnded(run) }
                 // a CEO run that failed says so, naming the factory; the notification opens its CEO tab
-                if run.outcome == .failed || run.outcome == .timedOut, root != EngineRoom.folder.path {
+                if run.outcome == .failed || run.outcome == .timedOut, run.signedOut != true, root != EngineRoom.folder.path {
                     let name = names[root] ?? (root as NSString).lastPathComponent
                     self.alerts.post(title: "\(name): the CEO run \(run.outcome == .timedOut ? "timed out" : "failed")",
                                      body: (run.detail ?? "See the log") + ". Its CEO tab has the log.", key: "ceo:\(root)", kind: .warn)

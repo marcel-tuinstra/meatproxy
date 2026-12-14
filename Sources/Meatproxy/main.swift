@@ -67,6 +67,8 @@ if CommandLine.arguments.contains("--heartbeat") {
     for (root, ids) in Dictionary(grouping: EngineRoom.reportBack(), by: \.root).mapValues({ $0.map(\.id) }) {
         center.wake(root, .devops(ids))
     }
+    // signed out: look whether you signed in since; until then nothing on that runtime starts
+    center.checkSignIn(wait: true)
     let started = center.tick(settings)
     for root in started { center.runner.wait(root) }
     print("Heartbeat: \(started.count) run(s)")

@@ -240,6 +240,8 @@ public final class HeartbeatRunner: @unchecked Sendable {
 
     private struct State: Codable {
         var runs: [HeartbeatRun] = []; var ciSeen: [String: Int] = [:]; var since: Date?; var hold: String?; var skipped: Date?
+        /// what woke a run that failed signed out: the first run after you sign in again goes for it
+        var retry: WakeReason?
         init() {}
         // tolerant: a field added later, or left out, has its default
         init(from d: Decoder) throws {
@@ -249,6 +251,7 @@ public final class HeartbeatRunner: @unchecked Sendable {
             since = try c.decodeIfPresent(Date.self, forKey: .since)
             hold = try c.decodeIfPresent(String.self, forKey: .hold)
             skipped = try c.decodeIfPresent(Date.self, forKey: .skipped)
+            retry = try c.decodeIfPresent(WakeReason.self, forKey: .retry)
         }
     }
 
@@ -317,6 +320,44 @@ public final class HeartbeatRunner: @unchecked Sendable {
     public func skip(_ root: String, through: Date) {
         lock.lock(); defer { lock.unlock() }
         var s = readState(root); s.skipped = through; writeState(root, s)
+    }
+
+    /// What woke a run that failed because its CLI was signed out; the next run takes it over.
+    public func retry(_ root: String) -> WakeReason? { readState(root).retry }
+
+    // MARK: signed out
+
+    /// A runtime whose CLI is signed out: since when, and whether `auth status` has said so too (until then a run's
+    /// words alone could be a passing hiccup).
+    public struct SignedOut: Codable, Equatable, Sendable { public var since: Date; public var confirmed = false }
+    var signedOutURL: URL { folder.appendingPathComponent("signed-out.json") }
+    private func readSignedOut() -> [String: SignedOut] {
+        let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
+        return (try? Data(contentsOf: signedOutURL)).flatMap { try? dec.decode([String: SignedOut].self, from: $0) } ?? [:]
+    }
+    private func writeSignedOut(_ m: [String: SignedOut]) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if m.isEmpty { try? FileManager.default.removeItem(at: signedOutURL); return }
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601
+        try? enc.encode(m).write(to: signedOutURL, options: .atomic)
+    }
+    /// Since when a runtime's CLI is signed out (nil: it is not, as far as Meatproxy knows). Kept on disk, so the launch
+    /// agent and the app agree.
+    public func signedOut(_ r: Heartbeat.Runtime) -> SignedOut? { readSignedOut()[r.rawValue] }
+    /// every runtime that waits for you to sign in, for Needs you
+    public func signIns() -> [SignIn] {
+        readSignedOut().compactMap { k, v in Heartbeat.Runtime(rawValue: k).map { SignIn(runtime: $0, since: v.since) } }
+            .sorted { $0.since < $1.since }
+    }
+    public func setSignedOut(_ r: Heartbeat.Runtime, _ mark: SignedOut?) {
+        var m = readSignedOut(); m[r.rawValue] = mark; writeSignedOut(m)
+    }
+
+    /// The end of a failed run's output says its CLI is not signed in (an expired or missing login).
+    static func signedOut(in log: String) -> Bool {
+        let end = String(log.suffix(600)).lowercased()
+        return ["failed to authenticate", "oauth session expired", "oauth token has expired", "please run /login", "not logged in",
+                "invalid api key", "please log in", "please sign in again", "log in again", "login required"].contains { end.contains($0) }
     }
 
     // MARK: plan limits
@@ -390,6 +431,8 @@ public final class HeartbeatRunner: @unchecked Sendable {
         guard running[root] == nil, takeLock(root) else { lock.unlock(); return false }
         var run = HeartbeatRun(started: now, reason: reason, outcome: .running)
         var state = readState(root)
+        // this run goes for what a signed-out run left (the heartbeat passed it in, merged with its own wake)
+        state.retry = nil
         let settings = URL(fileURLWithPath: root).appendingPathComponent(".claude/settings.json")
         let allowlist = FileManager.default.fileExists(atPath: settings.path) ? settings : nil
         if heartbeat.runtime == .claude, allowlist == nil {
@@ -456,6 +499,13 @@ public final class HeartbeatRunner: @unchecked Sendable {
                 if run.outcome != .ok, let until = Self.planLimit(in: tail, now: Date()) {
                     self.setPlanLimit(heartbeat.runtime, until: until)
                     run.detail = "\(heartbeat.runtime.label) plan limit reached"
+                } else if run.outcome == .failed,
+                          Self.signedOut(in: tail) || (mine && Self.signedOut(in: String(decoding: (try? Data(contentsOf: output)) ?? Data(), as: UTF8.self))) {
+                    // signed out: every run on this runtime waits for you, and what woke this one is kept for the next
+                    if self.signedOut(heartbeat.runtime) == nil { self.setSignedOut(heartbeat.runtime, SignedOut(since: Date())) }
+                    run.signedOut = true
+                    run.detail = "\(heartbeat.runtime.label) is signed out"
+                    s.retry = s.retry.map { WakeReason.merged($0, reason) } ?? reason
                 }
             }
             // a dig's answer becomes proposals (checked by Meatproxy) and a line in the mine's ledger

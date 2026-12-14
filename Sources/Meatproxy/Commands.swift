@@ -116,6 +116,7 @@ extension AppModel {
             case .decision(let p, let d): id = "d:" + p.id + d.id
             case .release(let p, _): id = "r:" + p.id
             case .session(_, let s): id = "w:" + s.id
+            case .signIn(let s): id = "si:" + s.runtime.rawValue
             }
             c.append(AppCommand(id: id, title: n.title, detail: "\(n.project.name) · \(n.detail) · \(n.since.ago)", icon: n.glyph, group: .questions) { [weak self] in self?.controller.open(n) })
         }
