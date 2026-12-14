@@ -171,7 +171,8 @@ public final class HeartbeatRunner: @unchecked Sendable {
         Meatproxy copies its report into that to-do under ## From DevOps and wakes you: read it there. A command this \
         project's .claude/settings.json does not allow is no to-do for the user either: file a to-do for: devops that adds \
         the narrowest allow entry for it (an environment variable in front of a command needs its own entry), and go on with \
-        other work. Ask the user to do something by hand only when no agent can (sign in, a password, a device, money). Never name a specific \
+        other work. An approved new text for factory/CHARTER.md is such a to-do too, with the exact old and new lines. \
+        Ask the user to do something by hand only when no agent can (sign in, a password, a device, money). Never name a specific \
         agent or tool for it; an open to-do of yours that still does, withdraw it and file it again with for: devops. \
         A ship decision asks for the user's yes; after that yes the merge is yours, never the user's: ## On yes says what \
         you will do, not commands for them to run. Meatproxy allows git merge on the runs after their yes, until the work \
@@ -205,6 +206,11 @@ public final class HeartbeatRunner: @unchecked Sendable {
         A new release's image is pin-image <stack> <image@sha256:…> (with a rollback copy; pin-rollback undoes it). \
         On every run, look at your open to-dos again: one the ops tool can now do (see --ops list) is no longer the user's \
         work: withdraw it (status: withdrawn, say why under ## Why) and file a fix decision with action: instead.
+        The same for a change to a factory's own files on this Mac (\(FileEdits.files.joined(separator: ", "))): \
+        you cannot write them and the user never edits them by hand. File a yes/no question (kind: access, never a to-do) with \
+        the exact change under ## Edits (contract v5, README.md has the format); on yes Meatproxy writes it. Withdraw an open \
+        to-do of yours that asks the user for such an edit, and file this instead. After the yes, check the file and add the \
+        result under ## Agent of the request it came from, so that factory hears it.
         Mark each alert you looked at status: handled, with what you found and did under ## Agent. An alert with kind: request \
         is work a factory needs on shared infrastructure, sent by the user: do what the ops tool and the servers allow, and \
         put the rest to the user as a question or a to-do with exact steps. Meatproxy hands requests to you on its own; the user \

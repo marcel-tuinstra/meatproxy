@@ -1284,6 +1284,13 @@ struct DecisionCard: View {
                 if d.forDevOps { Fold(title: "Steps for the DevOps agent") { Prose(text: d.how) } }
                 else { Part(title: "How") { Prose(text: d.how) } }
             }
+            // a change to a factory's own files (engine room v5): exactly what your yes writes
+            if let edits = d.edits {
+                Part(title: "Change") {
+                    if edits.isEmpty { Text("The change could not be read, so a yes cannot make it.").font(.s13m).foregroundStyle(Color.stuck) }
+                    ForEach(Array(edits.enumerated()), id: \.offset) { _, e in ChangeBlock(target: e.path, change: e.diff) }
+                }
+            }
             if !d.evidence.isEmpty { Part(title: "Evidence") { Evidence(text: d.evidence, root: project.factory?.root ?? project.root) } }
             if !d.change.isEmpty { Part(title: "Change") { ChangeBlock(target: d.target, change: d.change) } }
             if !d.onYes.isEmpty || !d.onNo.isEmpty {
@@ -1349,7 +1356,8 @@ private struct YourStep: View {
                 Text("--ops " + a).font(.mono12).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled).help("Your yes lets exactly this run once, within a day")
             }
-            if decision.isTodo && !decision.forDevOps && model.projectSettings.devops.enabled {
+            // never on the DevOps agent's own to-do: that would only send it back where it came from
+            if decision.isTodo && !decision.forDevOps && project.id != World.opsID && model.projectSettings.devops.enabled {
                 // a step written for you that an agent can do after all (a command, a missing allow entry)
                 SendToDevOps(project: project, decision: decision, primary: false)
             }

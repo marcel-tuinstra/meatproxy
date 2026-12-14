@@ -225,5 +225,9 @@ struct DevOpsHandOffTests {
         let alert = try String(contentsOf: try #require(fm.contentsOfDirectory(at: engine.appendingPathComponent("alerts"), includingPropertiesForKeys: nil).first), encoding: .utf8)
         #expect(alert.contains("sent by the user from Meatproxy"))
         #expect(try #require(FactoryFinder.read(root: root.path).decisions.first).status == .yes)
+        // and what DevOps did comes back to the CEO, as for a to-do written for DevOps
+        let url = try #require(fm.contentsOfDirectory(at: engine.appendingPathComponent("alerts"), includingPropertiesForKeys: nil).first)
+        try (alert.replacingOccurrences(of: "status: open", with: "status: handled") + "\nDone: the line is there.\n").write(to: url, atomically: true, encoding: .utf8)
+        #expect(EngineRoom.reportBack(at: engine).map(\.id) == ["D-0014"])
     }
 }
