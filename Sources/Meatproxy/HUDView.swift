@@ -276,6 +276,8 @@ struct HUDView: View {
             // the miners at work (or not) without a real dig
             else if step == "mine:dig" || step == "mine:off" { model.debugDigging = step == "mine:dig"; model.refresh() }
             else if step == "signedout" { model.debugSignedOut = true; model.refresh() }
+            // the DevOps agent out of runs with requests waiting
+            else if step == "opsheld" { model.debugOpsHeld = true; model.refresh() }
             // "mine:press": the same as pressing Dig now (in the demo it reads nothing and costs nothing)
             else if step == "mine:press" { model.digNow() }
             else if step.hasPrefix("server:") { model.controller.select(server: String(step.dropFirst(7))) }
@@ -590,6 +592,7 @@ private struct QuestLog: View {
                             }
                             Group {
                                 if case .signIn(let s) = item { SignInItem(signIn: s) }
+                                else if case .opsHeld(let h) = item { OpsHeldItem(held: h) }
                                 else {
                                     Button { model.controller.open(item) } label: { QuestItem(item: item, selected: isOpen(item)) }
                                         .buttonStyle(CardPressStyle())
@@ -666,7 +669,7 @@ private struct QuestLog: View {
         case .decision(let p, let d): return s.decisionID == d.id && s.projectID == p.id
         case .session(_, let x): return s.sessionID == x.id
         case .release(let p, _): return s.projectID == p.id && s.decisionID == nil && s.sessionID == nil && s.workstreamID == nil
-        case .signIn: return false
+        case .signIn, .opsHeld: return false
         }
     }
 }
@@ -677,19 +680,46 @@ private struct SignInItem: View {
     @EnvironmentObject private var model: AppModel
     let signIn: SignIn
     var body: some View {
+        ActionItem(glyph: "key", title: "Sign in to \(signIn.runtime.label) again",
+                   text: "Its login expired \(signIn.since.ago). Every run on it waits; what woke them still goes once you are signed in.",
+                   button: "Sign in again", icon: "key",
+                   help: signIn.runtime == .claude ? "Runs claude auth login in the terminal; it opens your browser" : "Runs codex login in the terminal; it opens your browser") {
+            model.signIn(signIn.runtime)
+        }
+    }
+}
+
+/// The DevOps agent is out of runs for today while factories wait for it: what waits, and Run now, which the limit
+/// does not hold back. The limit itself is in Settings › Server room.
+private struct OpsHeldItem: View {
+    @EnvironmentObject private var model: AppModel
+    let held: OpsHeld
+    var body: some View {
+        ActionItem(glyph: "server", title: NeedsYou.opsHeld(held).title,
+                   text: "\(held.limit.prefix(1).uppercased() + held.limit.dropFirst()). Waiting: \(held.requests.last ?? "")" + (held.requests.count > 1 ? ", and \(held.requests.count - 1) more." : "."),
+                   button: "Run DevOps now", icon: "play", help: "One extra run now. Its daily limit is in Settings › Server room") {
+            model.runDevOpsNow()
+        }
+        .contextMenu { Button("Open the Server Room") { model.goServerRoom() } }
+    }
+}
+
+/// A thing in Needs you that one press settles, so it carries its own button.
+private struct ActionItem: View {
+    let glyph: String, title: String, text: String, button: String, icon: String, help: String
+    let act: () -> Void
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
-                QuestMarker(glyph: "key")
+                QuestMarker(glyph: glyph)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Sign in to \(signIn.runtime.label) again").font(.s15).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
-                    Text("Its login expired \(signIn.since.ago). Every run on it waits; what woke them still goes once you are signed in.")
-                        .font(.s13).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(title).font(.s15).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
+                    Text(text).font(.s13).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
-            Button { model.signIn(signIn.runtime) } label: { SpelLabel("Sign in again", icon: "key", onYellow: true) }
-                .buttonStyle(SpelButtonStyle(kind: .primary, size: .s, wide: true))
-                .help(signIn.runtime == .claude ? "Runs claude auth login in the terminal; it opens your browser" : "Runs codex login in the terminal; it opens your browser")
+            Button(action: act) { SpelLabel(button, icon: icon, onYellow: true) }
+                .buttonStyle(SpelButtonStyle(kind: .primary, size: .s, wide: true)).help(help)
         }
         .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -749,7 +779,7 @@ private struct QuestItem: View {
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
     private var metaIcon: String {
-        switch item { case .session: "chat"; case .decision(let p, _): p.id == World.opsID ? "server" : p.id == World.mineID ? "pick" : "floor"; case .release: "floor"; case .signIn: "key" }
+        switch item { case .session: "chat"; case .decision(let p, _): p.id == World.opsID ? "server" : p.id == World.mineID ? "pick" : "floor"; case .release: "floor"; case .signIn: "key"; case .opsHeld: "server" }
     }
 }
 
@@ -761,6 +791,7 @@ extension NeedsYou {
         case .decision(let p, let d): p.id == World.opsID ? "server" : p.id == World.mineID ? "pick" : d.isTodo ? "check" : "bang"
         case .release: "ship"
         case .signIn: "key"
+        case .opsHeld: "server"
         }
     }
     /// what Copy says it copies
@@ -768,7 +799,7 @@ extension NeedsYou {
         switch self {
         case .session: "Copy Question"
         case .decision(_, let d): d.isTodo ? "Copy To-do" : "Copy Question"
-        case .release, .signIn: "Copy Title"
+        case .release, .signIn, .opsHeld: "Copy Title"
         }
     }
     /// what Copy puts on the pasteboard: what it asks (a chat: its last words), or the title
@@ -783,6 +814,7 @@ extension NeedsYou {
         case .decision(_, let d): d.plainKind
         case .release: "done and tested"
         case .signIn: "every run waits"
+        case .opsHeld: "out of runs today"
         }
     }
 }

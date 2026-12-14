@@ -519,6 +519,7 @@ public final class WorldController {
         case .decision(let p, let d): select(decision: d.id, in: p.id)
         case .release(let p, _): enterFloor(p.id)
         case .signIn(let s): onSignIn?(s.runtime)
+        case .opsHeld: focusBuilding("engine")
         }
     }
 

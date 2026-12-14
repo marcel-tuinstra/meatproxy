@@ -300,6 +300,8 @@ public struct World: Sendable, Hashable {
     public var mineLook = MineLook()
     /// the runtimes whose CLI is signed out: every run on them waits, so it heads Needs you
     public var signIns: [SignIn] = []
+    /// the DevOps agent used up its day while factories still wait for it: without a Run now they wait until tomorrow
+    public var opsHeld: OpsHeld?
     /// The DevOps agent's state as Orbit shows it at the black hole (nil: switched off): working while it runs, waiting
     /// while it has a question for you.
     public var opsState: SessionState?
@@ -332,7 +334,8 @@ public struct World: Sendable, Hashable {
         let questions = (projects + [ops, mine].compactMap { $0 }).flatMap { p in (p.factory?.openDecisions ?? []).map { NeedsYou.decision(p, $0) } }
         let releases = projects.compactMap { p in p.factory.flatMap { f in f.readyToRelease.isEmpty ? nil : NeedsYou.release(p, f.readyToRelease) } }
         let signIns = signIns.map { NeedsYou.signIn($0) }
-        return (signIns + questions + releases + sessions).enumerated().sorted {
+        let held = opsHeld.map { [NeedsYou.opsHeld($0)] } ?? []
+        return (signIns + held + questions + releases + sessions).enumerated().sorted {
             ($0.element.group.rawValue, $0.element.since, $0.offset) < ($1.element.group.rawValue, $1.element.since, $1.offset)
         }.map(\.element)
     }
@@ -358,13 +361,36 @@ public struct SignIn: Sendable, Hashable {
     public init(runtime: Heartbeat.Runtime, since: Date) { self.runtime = runtime; self.since = since }
 }
 
+/// The DevOps agent reached its daily limit (runs or cost) while requests from factories are still open.
+public struct OpsHeld: Sendable, Hashable {
+    /// the titles of the open requests, oldest first
+    public var requests: [String]
+    /// when the oldest was filed
+    public var since: Date
+    /// "6 of 6 runs today"
+    public var limit: String
+    public init(requests: [String], since: Date, limit: String) { self.requests = requests; self.since = since; self.limit = limit }
+    /// nil unless the guard is a daily limit and a factory waits: every other guard lifts by itself or says so already
+    public init?(blocked: Block?, requests: [(title: String, at: Date?)], now: Date = Date()) {
+        guard !requests.isEmpty else { return nil }
+        switch blocked {
+        case .dailyCap(let n): limit = "\(n) of \(n) automatic runs used today"
+        case .costCap(_, let cap): limit = "today's cost cap of \(ProjectCost.format(cap)) is reached"
+        default: return nil
+        }
+        self.requests = requests.map(\.title)
+        since = requests.compactMap(\.at).min() ?? now
+    }
+}
+
 /// One thing that waits for you: a session, a yes/no question or to-do from a factory's CEO, finished work that
-/// waits for your release (D81), or a CLI to sign in to again.
+/// waits for your release (D81), a CLI to sign in to again, or a DevOps agent that is out of runs while work waits.
 public enum NeedsYou: Sendable, Identifiable {
     case session(Project, Session)
     case decision(Project, FactoryDecision)
     case release(Project, [Workstream])
     case signIn(SignIn)
+    case opsHeld(OpsHeld)
 
     public var id: String {
         switch self {
@@ -372,6 +398,7 @@ public enum NeedsYou: Sendable, Identifiable {
         case .decision(let p, let d): "decision:" + p.id + "/" + d.id
         case .release(let p, _): "release:" + p.id
         case .signIn(let s): "signin:" + s.runtime.rawValue
+        case .opsHeld: "opsheld"
         }
     }
     public var project: Project {
@@ -379,6 +406,7 @@ public enum NeedsYou: Sendable, Identifiable {
         case .session(let p, _), .decision(let p, _), .release(let p, _): p
         case .signIn(let s): Project(id: "signin:" + s.runtime.rawValue, provider: s.runtime == .claude ? .claude : .chatgpt, root: "",
                                      name: s.runtime.label, isChat: false, sessions: [])
+        case .opsHeld: Project(id: World.opsID, provider: .claude, root: "", name: "DevOps", isChat: false, sessions: [])
         }
     }
     public var title: String {
@@ -387,6 +415,7 @@ public enum NeedsYou: Sendable, Identifiable {
         case .decision(_, let d): d.title
         case .release(_, let ws): NeedsYou.releaseTitle(ws)
         case .signIn(let s): "Sign in to \(s.runtime.label) again"
+        case .opsHeld(let h): h.requests.count == 1 ? "A factory waits for DevOps until tomorrow" : "\(h.requests.count) requests wait for DevOps until tomorrow"
         }
     }
     /// a sign-in has its own button in the list: N and Next walk past it, so they never start a login
@@ -413,6 +442,7 @@ public enum NeedsYou: Sendable, Identifiable {
         case .release: .factories
         case .session: .chats
         case .signIn: .signIn
+        case .opsHeld: .serverRoom
         }
     }
     /// how long it has waited: a session since its last action, a question since it was asked
@@ -422,6 +452,7 @@ public enum NeedsYou: Sendable, Identifiable {
         case .decision(_, let d): d.asked ?? .distantPast
         case .release(_, let ws): ws.compactMap(\.lastMoved).max() ?? .distantPast
         case .signIn(let s): s.since
+        case .opsHeld(let h): h.since
         }
     }
 }

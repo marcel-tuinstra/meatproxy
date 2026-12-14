@@ -69,6 +69,12 @@ hears what was done.
 
 A bad state is an alert only after two checks in a row; it alerts again only when it gets
 worse, and once more when it is fine again (`recovered`).
+You hear about it at once. The agent wakes for something that is **down** only when it stays down for five
+minutes; one that is back sooner is never filed. When every server is down at once the agent does not wake either:
+that is this Mac's connection, and it has no other way to the servers.
+
+When the agent has used up its daily runs (or its cost cap) while a factory's request is still open, **Needs you**
+says so, with **Run DevOps now**: one extra run, which the limit does not hold back.
 
 ## The ops tool
 

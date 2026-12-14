@@ -165,6 +165,16 @@ public struct Factory: Sendable, Hashable {
     public var waiting: Int { openDecisions.count + (readyToRelease.isEmpty ? 0 : 1) }
     /// The workstreams on the floor: dropped ones are gone for good.
     public var activeWorkstreams: [Workstream] { workstreams.filter { $0.phase != .dropped } }
+    /// The Work tab's three groups: what is being worked on, what is planned and not started, and what is finished
+    /// (newest first), which folds away.
+    public var workInProgress: [Workstream] { workstreams.filter { [.build, .test, .ship].contains($0.phase) } }
+    public var workPlanned: [Workstream] { workstreams.filter { $0.phase == .plan } }
+    public var workDone: [Workstream] { workstreams.filter { $0.phase == .done }.sorted { ($0.updated ?? "", $0.id) > ($1.updated ?? "", $1.id) } }
+    /// The latest to-do about a workstream that went to the DevOps agent and has no report back yet; nil for finished work.
+    public func waitsForDevOps(_ w: Workstream) -> FactoryDecision? {
+        guard w.phase != .done, w.phase != .dropped else { return nil }
+        return decisions.last { $0.isTodo && $0.forDevOps && $0.status == .yes && !$0.devopsReported && ($0.workstreams.contains(w.id) || w.decisions.contains($0.id)) }
+    }
     public var paused: Bool { autonomy?.paused ?? false }
     /// Switched on, but its CEO has written nothing yet.
     public var isEmpty: Bool { briefing == nil && autonomy == nil && workstreams.isEmpty && decisions.isEmpty && problems.isEmpty }
@@ -292,6 +302,8 @@ public struct FactoryDecision: Identifiable, Sendable, Hashable {
     public var from: String?
     /// who it is for (v6): "devops" for work on shared infrastructure, which Meatproxy sends to the Server room's agent
     public var forWhom: String?
+    /// the DevOps agent's report is in it (`## From DevOps`, engine room v3)
+    public var devopsReported = false
     /// what the user does, in one plain line (`you:`, v8): "Approve: let DevOps pin the image on web-02"
     public var you: String?
     /// a Server room fix the ops tool refuses (`action:`, engine room v4): `<server> <action> [args]`, which your yes
@@ -675,7 +687,7 @@ public enum FactoryText {
                                answered: date(fm["answered"]), why: s["why"] ?? "", evidence: s["evidence"] ?? "",
                                onYes: s["on yes"] ?? "", onNo: s["on no"] ?? "", answer: s["answer"] ?? "", how: s["how"] ?? "",
                                from: optional(fm["from"]), workstreams: list(fm["workstreams"]), file: file)
-            .with { $0.forWhom = optional(fm["for"]); $0.you = optional(fm["you"]); $0.opsAction = optional(fm["action"]); $0.target = optional(fm["target"]); $0.change = s["change"] ?? ""; $0.edits = FileEdit.parse(body) }
+            .with { $0.forWhom = optional(fm["for"]); $0.you = optional(fm["you"]); $0.opsAction = optional(fm["action"]); $0.target = optional(fm["target"]); $0.change = s["change"] ?? ""; $0.edits = FileEdit.parse(body); $0.devopsReported = !(s["from devops"] ?? "").isEmpty }
     }
 
     public static func idea(_ text: String, file: String) -> FactoryIdea? {
