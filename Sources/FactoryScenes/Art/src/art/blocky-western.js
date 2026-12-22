@@ -9,15 +9,16 @@
    The walkers' lanes (LANES; CampusRoads in Walking.swift) run on the street: keep these clear of anything standing. */
 (function () {
   const K = window.WorldKit, Pr = window.Props, G = window.Ground, Bd = window.Build, B = window.BlockyCast, P = K.P, T = K.T;
-  const {GAME, MONO, f, MARKS, REVIEWERS, blade, serverFront, assayOffice, headframe, sheave, oreCart, swimRounds, inside, segD, lineD, soft, chain, hsh, GEMS, BX, jungleTree, logs, crate, bush, oreHeap, pitProps, barrel, waterfall} = window.CampusParts;
+  const {GAME, MONO, f, MARKS, REVIEWERS, blade, serverFront, assayOffice, headframe, sheave, oreCart, inside, segD, lineD, soft, chain, hsh, GEMS, BX, logs, crate, bush, oreHeap, pitProps, barrel} = window.CampusParts;
 
   const NI = 138, NJ = 136, HOME = [0, 1080, 1760];   // the map in tiles; HOME: the home framing's middle and width (art units)
   /* ---------- the plan, sketched in the home picture (px: 0..1700 x 0..1240) and laid on the tiles: a frontier town at the
      foot of red mesas. One street, slightly bent, from the mine at the mesa's foot down to the railway halt; every house that
-     matters turns its face to it. Behind its near side the creek runs to the edge of the land and falls into the sea ---------- */
+     matters turns its face to it. Behind its near side a dry wash winds through the cactus; all round it the desert runs on
+     past the picture, to more mesas (22 Dec: no sea here) ---------- */
   const at = (x, y) => { const u = (x - 850) / 16, v = (y + 468) / 8; return [(u + v) / 2, (v - u) / 2]; };
   const toPx = (a, b) => [(a - b) * 16 + 850, (a + b) * 8 - 468];
-  const GZ = 1.8, SEAZ = -66, CREEKZ = -4;   // the town's ground, the sea at the cliffs' foot, the creek
+  const GZ = 1.8, CREEKZ = -4;   // the desert's ground, the bed of the dry wash
   const COAST = [[700, 1330], [620, 1250], [560, 1180], [450, 1150], [400, 1080], [300, 1044], [200, 1040], [130, 960], [20, 940], [-50, 850], [-190, 860], [-330, 930], [-480, 880], [-640, 780], [-780, 650], [-700, 510], [-790, 420], [-600, 330], [-480, 290], [-370, 170], [-210, 130], [-120, 20], [40, -50], [190, -10], [320, -110], [500, -130], [640, -210], [830, -230], [980, -130], [1130, -110], [1230, 20], [1330, 100], [1450, 80], [1540, 160], [1690, 190], [1850, 160], [2010, 270],
     [2170, 310], [2350, 400], [2470, 560], [2370, 690], [2410, 800], [2250, 860], [2120, 950], [2040, 1050], [1930, 1050], [1800, 1130], [1740, 1210], [1590, 1230], [1500, 1330], [1360, 1310], [1220, 1420], [1080, 1390], [960, 1480], [860, 1400], [770, 1420]];
   /* the street's middle, as it bends; and where the walkers walk (Walking.swift, CampusRoads): the street in steps along i
@@ -27,9 +28,11 @@
   const LANE = [[75.6, 77.2], [75.6, 98.6]], CHURCHWAY = [[87, 77.2], [87, 58.4]], CAMPWAY = [[104, 79.6], [104, 98], [100.6, 98], [100.6, 101.4]];
   const WAYS = [LANE, CHURCHWAY, ...chain(...CAMPWAY), [[47.8, 74.6], [47.8, 72.6]], [[65.2, 77.2], [65.2, 74.8]], [[81.9, 77.2], [81.9, 75.8]], [[104.6, 79.6], [104.6, 77]], [[98, 79.6], [98, 77]]];
   const LANES = [...chain(...STREET), ...WAYS];
-  // the creek: out of the canyon on the left, a pool under the cottonwoods where the ducks live, then over the edge of the land
-  const SPRING = {i0: 21, i1: 27, j: 72, c: 23.6};   // the rock it comes out of
-  const CREEK = [[23.6, 71.4], [23.6, 74.6], [31, 82], [40, 86.4], [48, 95], [58, 97.6], [66, 101], [71, 103], [75.5, 107], [75.5, 113]], POOL = [[67.6, 101.2, 3.6], [71.4, 103.4, 2.6], [64, 99.6, 2.2]], FALLS = {i0: 74, i1: 77, j: 113};
+  // the wash: out of the canyon on the left, a pan of cracked mud where the pool was, then out into the desert, shallower
+  const SPRING = {i0: 21, i1: 27, j: 72, c: 23.6};   // the rock it comes out of, a dry cave
+  const CREEK = [[23.6, 71.4], [23.6, 74.6], [31, 82], [40, 86.4], [48, 95], [58, 97.6], [66, 101], [71, 103], [76, 107], [79, 113], [84, 121], [96, 131], [104, 146]], POOL = [[67.6, 101.2, 3.6], [71.4, 103.4, 2.6], [64, 99.6, 2.2]];
+  /* more mesas out in the desert, beyond the town's own map (same numbers) */
+  const FAR = [[-900, 40, 14, 10, 140, 4], [-620, -230, 11, 13, 176, 4], [-60, -330, 9, 7, 120, 3], [430, -430, 12, 9, 128, 4], [1240, -330, 13, 9, 162, 4], [1990, -90, 12, 12, 136, 4], [2560, 180, 10, 12, 168, 4], [2650, 900, 8, 11, 120, 4], [-860, 900, 7, 10, 118, 4], [-700, 1420, 3.2, 2.8, 84, 3], [2420, 1400, 4.4, 3.6, 104, 3], [360, 1660, 6, 4, 66, 3], [1880, 1560, 2.4, 2.2, 74, 2], [-1200, 480, 10, 9, 150, 4]];
   // the ore's way: rails from the mine along the street's near side to the tip at the railway
   const TRACK = [[40, 69.2], [40, 78.7], [57.6, 78.7], [66, 82.2], [88, 82.2], [96, 84.7], [105.8, 84.7]];
   const RAIL = 114.4;   // the railway's middle (it runs along j)
@@ -55,6 +58,9 @@
     {role: "miner", skin: "#f2c4a0", hair: "#c9702a", hairStyle: "short", top: "#a8483e", outfit: "overalls", under: "#9aa3b4", legs: "#a8483e", shoes: "#3a2a20", brows: "#9a4a1a", hat: "hardhat", hatColor: "#c23a3a", hatTop: "#d8605a", headlamp: true}];
   // named, so the app asks the art engine for their frames as {name} (engine.js figure)
 
+  // the open desert never changes: it is worked out once by day and once by night (engine.js keeps its picture too)
+  const DESERTS = {};
+
   function campus(svg, opts = {}) {
     const NIGHT = !!opts.night;
     Object.assign(B.CAST, {clerk: CLERK, minerA: MINERS[0], minerB: MINERS[1], reviewerA: REVIEWERS[0], reviewerB: REVIEWERS[1], reviewerC: REVIEWERS[2], reviewerD: REVIEWERS[3]});
@@ -66,28 +72,25 @@
     const th = {grass: ["#c8a888", "#c2a080"], grassDark: "#b08e70", flowers: ["#fff8ec"], walk: "#d4c9b6", joint: "#b8ac98", kerb: "#e6dac2", road: "#565a6e", line: "#f2e6c4",
       path: "#ecd9c0", plaza: ["#e8d8bc", "#dccaa8"], edge: "#b5503a", stone: "#9a8e80", yard: ["#c9bda6", "#c0b49c"], jungle: ["#1f5238", "#1b4a33"], bank: "#c08a66", clean: true, strata: [[-9999, "#524a46"]]};
     const W = new K.World(), m = G.map(NI, NJ);
-    const SEA = NIGHT ? "#0e2a4a" : "#1d6fa3", N1 = (a, b, s) => (Math.sin(a * .31 * s + 1.7) + Math.sin(b * .37 * s + .6) + Math.sin((a + b) * .23 * s + 2.1) + Math.sin((a - b) * .29 * s)) / 4;
+    const N1 = (a, b, s) => (Math.sin(a * .31 * s + 1.7) + Math.sin(b * .37 * s + .6) + Math.sin((a + b) * .23 * s + 2.1) + Math.sin((a - b) * .29 * s)) / 4;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), sm = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
     const coastL = soft([...COAST, COAST[0]], 2), road = soft(ROAD, 3), creek = soft(CREEK, 2), church = soft(CHURCHWAY, 1), camp = soft(CAMPWAY, 2);
     const X0 = -26, Y0 = -26, XN = NI + 52, YN = NJ + 52, land = new Uint8Array(XN * YN);
-    const STACKS = [[...at(-560, 960), 2.2], [...at(90, 1130), 1.5], [...at(1640, 60), 1.6]];   // red rocks left standing in the sea
     for (let i = X0; i < X0 + XN; i++) for (let j = Y0; j < Y0 + YN; j++) {
       const [x, y] = toPx(i + .5, j + .5), g = (a, b, s) => (hsh(Math.floor(a / s) + 50, Math.floor(b / s) + 90) % 100) / 100 - .5, wx = N1(i, j, 2.1) * 26 + g(i, j, 3) * 34 + g(i + 1, j + 2, 5) * 22, wy = N1(j + 9, i, 2.3) * 15 + g(i, j, 3) * 18;
-      let on = inside(x + wx, y + wy, coastL) || STACKS.some(([a, b, r]) => Math.hypot(i + .5 - a, j + .5 - b) < r + N1(i, j, 3) * .6);
-      if (i >= FALLS.i0 - 2 && i < FALLS.i1 + 2) { if (j >= FALLS.j) on = false; else if (j > FALLS.j - 9) on = true; }
+      let on = inside(x + wx, y + wy, coastL);
       if (on && i >= 0 && j >= 0 && i < NI && j < NJ) land[(i - X0) * YN + j - Y0] = 1;
     }
     const isLand = (i, j) => i >= X0 && j >= Y0 && i < X0 + XN && j < Y0 + YN && land[(i - X0) * YN + j - Y0] === 1;
     for (let q = 0; q < 2; q++) for (let i = X0; i < X0 + XN; i++) for (let j = Y0; j < Y0 + YN; j++) { const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => isLand(i + a, j + b)).length, k = (i - X0) * YN + j - Y0; if (land[k] && n < 2) land[k] = 0; else if (!land[k] && n > 2) land[k] = 1; }
     const rim = []; for (let i = X0; i < X0 + XN; i++) for (let j = Y0; j < Y0 + YN; j++) if (isLand(i, j) && (!isLand(i + 1, j) || !isLand(i - 1, j) || !isLand(i, j + 1) || !isLand(i, j - 1))) rim.push([i, j]);
     const coast = new Float32Array(XN * YN); for (let i = X0; i < X0 + XN; i++) for (let j = Y0; j < Y0 + YN; j++) { let d = 1e9; for (const [a, b] of rim) { const q = (a - i) * (a - i) + (b - j) * (b - j); if (q < d) d = q; } coast[(i - X0) * YN + j - Y0] = Math.sqrt(d); }
-    const dc = (i, j) => coast[(clamp(i, X0, X0 + XN - 1) - X0) * YN + clamp(j, Y0, Y0 + YN - 1) - Y0];
 
     /* ---------- the rock: the same layers at one height all over the island, in the mesas and in the cliffs over the sea ---------- */
     const STRATA = [[-53, "#93402f"], [-47, "#d98d66"], [-30, "#b4523a"], [-24, "#8a382a"], [-9, "#c8674a"], [-4, "#e7b592"], [GZ, "#cf9470"], [20, "#bb583c"], [25, "#8f3c2d"], [46, "#cb6943"], [51, "#e8ac84"], [72, "#b9543a"], [76, "#91402f"], [98, "#d0714a"], [104, "#ebb692"], [124, "#be5b3e"], [129, "#94402f"], [147, "#cf6f48"], [153, "#e8b08a"], [999, "#c4623f"]];
     const HOUSES = [...Object.values(PROVIDERS).map(S => [S.i, S.j, S.i + S.w, S.j + S.d]), ...[RO, AO, SR, SA, ST, BB, SM, LV, BA, CH].map(S => [S.i0, S.j0, S.i1, S.j1]), [WT.i - 2, WT.j - 2, WT.ib, WT.j1], [110, 72, 113.6, 91]];
     const offH = (a, b) => Math.min(...HOUSES.map(([p, q, r, s]) => Math.hypot(Math.max(p - a, 0, a - r), Math.max(q - b, 0, b - s))));
-    const blk = (i, j, s) => hsh(Math.floor(i / s) + 31, Math.floor((j + (Math.floor(i / s) & 1)) / s) + 77), BLOBS = MESAS.map(([x, y, ri, rj, H, sc]) => [...at(x, y), ri, rj, H, sc]);
+    const blk = (i, j, s) => hsh(Math.floor(i / s) + 31, Math.floor((j + (Math.floor(i / s) & 1)) / s) + 77), tiled = L => L.map(([x, y, ri, rj, H, sc]) => [...at(x, y), ri, rj, H, sc]), BLOBS = tiled(MESAS), WIDE = BLOBS.concat(tiled(FAR));
     let scree = false;   // (was the last tile asked for loose rock at a mesa's foot?)
     const rock = (i, j) => {
       scree = false;
@@ -96,8 +99,11 @@
       if (i >= 37 && i < 43 && j >= 62 && j < 69) return 57;   // over the portal: the ledge the shaft tower stands on
       if (lineD(a, b, road) < 6 || lineD(a, b, creek) < 2.4 || (Math.abs(a - RAIL) < 2.6 + (hsh(9, j >> 1) % 3) * .8 && j >= 56) || offH(a, b) < 1.3 || (i > 35 && i < 60 && j >= 69 && j < 83) || (i >= 43 && i < 61 && j > 63)) return 0;
       if (j > 74 && i > 26 && i < 48 && lineD(a, b, road) < 13) return 0;
-      let best = i >= 110 && i < 119 && j >= 48 && j < 56 ? 52 + (blk(i, j, 2) % 3) * 6 : 0;   // (the railway's tunnel)
-      for (const [p, q, ri, rj, H, sc] of BLOBS) {
+      return mesa(i, j, BLOBS, i >= 109 && i < 120 && j >= 47 && j < 56 ? 82 + (blk(i, j, 2) % 3) * 6 : 0);   // (the railway's tunnel)
+    };
+    const mesa = (i, j, list, best) => {
+      const a = i + .5, b = j + .5; scree = false;
+      for (const [p, q, ri, rj, H, sc] of list) {
         const u = Math.abs(a - p) / ri, v = Math.abs(b - q) / rj; if (u > 1.9 || v > 1.9) continue;
         const R = Math.min(ri, rj), s = (1 - Math.pow(Math.pow(u, 2.5) + Math.pow(v, 2.5), 1 / 2.5)) * R + N1(a, b, 1.7) * Math.min(1.5, R * .25) + ((blk(i, j, 3) % 7) - 3) * (R > 5 ? .3 : .12);
         if (s <= 0) { const t = 1 + s / sc; if (t > 0) { const e = Math.round(H * .27 * Math.pow(t, 1.5) * (.82 + (hsh(i, j) % 10) / 28) / 4) * 4; if (e > 3 && e > best) { best = e; scree = true; } } continue; }
@@ -113,19 +119,19 @@
     const rise = (i, j) => i >= 86 && i < 88 && j >= 57 && j < 62 ? Math.max(0, TER - (j - 57) * 2.8) : onTer(i, j) ? TER : 0;
     // the plain is flat; the creek's banks lie a step lower (below)
     const plain = (i, j) => GZ + rise(i, j);
+    // the sand: redder at a rock's foot, pale where it is swept bare, greyer where sage grows
+    const sandC = (i, j, list) => { const a = i + .5, b = j + .5, n = N1(a, b, .9) + (blk(i, j, 2) % 10) / 22, dr = Math.min(...list.map(([p, q, ri, rj]) => Math.hypot((a - p) / ri, (b - q) / rj)));
+      return dr < 1.45 ? ["#deaa84", "#d9a27b", "#e3b28e"][hsh(i, j) % 3] : n > .62 ? ["#c9bd9c", "#c3b896"][hsh(i, j) % 2] : n < -.1 ? ["#e9c9aa", "#e6c4a3"][hsh(i, j) % 2] : ["#e2bc98", "#dfb791", "#e5c19e"][hsh(i, j) % 3]; };
     m.each((i, j) => {
       if (!isLand(i, j)) return;
-      const a = i + .5, b = j + .5, d = dc(i, j), hr = rock(i, j), sc = scree, nearF = i >= FALLS.i0 - 2 && i < FALLS.i1 + 2 && j > FALLS.j - 9, stack = STACKS.some(([p, q, r]) => Math.hypot(a - p, b - q) < r + 2);
-      if (hr > 0 || stack) {
-        const h = stack ? -20 + (blk(i, j, 1) % 4) * 9 - d * 0 : hr, top = h > 40;
-        m.set(i, j, "rock", {h: GZ + h, c: (sc ? ["#d6946e", "#cf8a64", "#dca07c"] : h > 90 ? ["#e2976f", "#e69c75", "#dd9169"] : top ? ["#d98a63", "#dd906a", "#d4845c"] : ["#d28a66", "#cc825e", "#d8946e"])[hsh(j, i) % 3], side: sc ? ["#b5613f", "#ad5838", "#bd6a48"][hsh(i, j) % 3] : "#b9553a", bare: true, strata: sc && d > 2 ? null : STRATA, base: SEAZ, edge: "#b4523a", lip: "#c8674a"}); return;
+      const a = i + .5, b = j + .5, d = coast[(i - X0) * YN + j - Y0], hr = rock(i, j), sc = scree;
+      if (hr > 0) {
+        const h = hr, top = h > 40;
+        m.set(i, j, "rock", {h: GZ + h, c: (sc ? ["#d6946e", "#cf8a64", "#dca07c"] : h > 90 ? ["#e2976f", "#e69c75", "#dd9169"] : top ? ["#d98a63", "#dd906a", "#d4845c"] : ["#d28a66", "#cc825e", "#d8946e"])[hsh(j, i) % 3], side: sc ? ["#b5613f", "#ad5838", "#bd6a48"][hsh(i, j) % 3] : "#b9553a", bare: true, strata: sc && d > 2 ? null : STRATA, base: GZ, edge: "#b4523a", lip: "#c8674a"}); return;
       }
-      let h = plain(i, j);
-      // the edge of the land: down to the sea in broken steps
-      if (!nearF) { const e = d + N1(a, b, 2.4) * .9 + ((blk(i, j, 2) % 7) - 3) * .22; if (e < .8) h = [-46, -36, -52, -30][blk(i, j, 2) % 4]; else if (e < 1.7) h = [-20, -13, -26][blk(i, j, 2) % 3]; else if (e < 2.5) h = Math.min(h, [-5, -8, h][blk(i, j, 2) % 3]); }
-      const cliff = h < -4, n = N1(a, b, .9) + (blk(i, j, 2) % 10) / 22, dr = Math.min(...BLOBS.map(([p, q, ri, rj]) => Math.hypot((a - p) / ri, (b - q) / rj)));
-      const c = rise(i, j) ? ["#dba27a", "#d69b73", "#e0aa83"][hsh(i, j) % 3] : cliff ? ["#d08a64", "#c67c58", "#da9874"][hsh(i, j) % 3] : dr < 1.45 ? ["#deaa84", "#d9a27b", "#e3b28e"][hsh(i, j) % 3] : n > .62 ? ["#c9bd9c", "#c3b896"][hsh(i, j) % 2] : n < -.1 ? ["#e9c9aa", "#e6c4a3"][hsh(i, j) % 2] : ["#e2bc98", "#dfb791", "#e5c19e"][hsh(i, j) % 3];
-      m.set(i, j, "sand", {h, c, side: cliff ? "#b9553a" : rise(i, j) ? "#c26a48" : K.tint(c, .16), strata: rise(i, j) ? [[GZ + 4, "#a8492f"], [GZ + 10.4, "#c66a47"], [999, "#e0a47c"]] : STRATA, base: SEAZ, edge: "#b4523a", lip: cliff ? "#c8674a" : "#d9a27b"});
+      const h = plain(i, j);
+      const c = rise(i, j) ? ["#dba27a", "#d69b73", "#e0aa83"][hsh(i, j) % 3] : sandC(i, j, BLOBS);
+      m.set(i, j, "sand", {h, c, side: rise(i, j) ? "#c26a48" : K.tint(c, .16), strata: rise(i, j) ? [[GZ + 4, "#a8492f"], [GZ + 10.4, "#c66a47"], [999, "#e0a47c"]] : STRATA, base: GZ, edge: "#b4523a", lip: "#d9a27b"});
     });
     const flat = (i0, j0, i1, j1, z = GZ) => { for (let i = Math.floor(i0); i < i1; i++) for (let j = Math.floor(j0); j < j1; j++) { const t = m.get(i, j); if (t === "void") continue; if (t === "rock") { m.set(i, j, "sand"); m.meta[i][j].c = "#e2bc98"; m.meta[i][j].side = "#c9a07c"; m.meta[i][j].bare = false; } m.meta[i][j].h = z; } };
     for (const [p, q, r, s] of HOUSES) if (r - p < 11 && p !== CH.i0) flat(p - .6, q - .6, r + .6, s + 1);
@@ -133,13 +139,15 @@
     // the street, pale with dust, its edges ragged; narrower tracks to the lane, the church, the camp
     m.each((i, j, t, mt) => { if (t === "void" || t === "rock") return; const a = i + .5, b = j + .5, w = N1(a, b, 2.6) * .5, d = lineD(a, b, road) + w, e = Math.min(segD(a, b, ...LANE) + w - .5, lineD(a, b, church) + w + .35, lineD(a, b, camp) + w + .3, segD(a, b, [40, 69], [40, 76]) - .6);
       if (d < 3.8 || (e < 1.5 && lineD(a, b, creek) > 1.7)) { const r = rise(i, j); m.set(i, j, "path", {h: r ? GZ + r : GZ - .4, c: (d < 3.8 ? ["#f3e4cf", "#f0dfc8", "#eedbc2"] : ["#eed9c0", "#ead3b8"])[hsh(i, j) % (d < 3.8 ? 3 : 2)], side: r ? "#c98a64" : "#d3b08c", bare: true}); } });
-    // the creek and its pool
-    m.each((i, j, t, mt) => { if (t === "void" || t === "rock") return; const a = i + .5, b = j + .5; if (lineD(a, b, creek) < 1.05 + N1(i, j, 3) * .4 || POOL.some(([p, q, z]) => Math.hypot(a - p, (b - q) * 1.1) < z + N1(i, j, 3) * .7) || (i >= FALLS.i0 && i < FALLS.i1 && j > FALLS.j - 5)) { m.set(i, j, "water"); m.meta[i][j] = {base: SEAZ, h: CREEKZ, c: ["#4aa4bd", "#52acc2", "#459cb6"][hsh(i, j) % 3], bare: true, side: "#b9553a", strata: STRATA, edge: "#b4523a"}; } });
-    m.each((i, j, t, mt) => { if (t === "sand" && [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]].some(([a, b]) => m.get(i + a, j + b) === "water")) { mt.c = ["#a9ad84", "#b3b58c", "#c8a582"][hsh(i, j) % 3]; mt.side = "#a87a58"; if (mt.h > -6) mt.h = GZ - 2.6; } });
+    // the wash and its pan: a bed of cracked mud, a step lower, running out level in the open desert
+    const wash = new Set(), inWash = (i, j) => { const a = i + .5, b = j + .5; return lineD(a, b, creek) < 1.05 + N1(i, j, 3) * .4 || POOL.some(([p, q, z]) => Math.hypot(a - p, (b - q) * 1.1) < z + N1(i, j, 3) * .7); };
+    const MUD = ["#d8bfa4", "#d2b799", "#dec8ae"];
+    m.each((i, j, t, mt) => { if (t === "void" || t === "rock" || !inWash(i, j)) return; wash.add(i + "," + j); m.set(i, j, "sand"); m.meta[i][j] = {base: CREEKZ, h: Math.min(GZ, CREEKZ + Math.max(0, j - 96) * .5), c: MUD[hsh(i, j) % 3], bare: true, side: "#b98a68", edge: "#c39a78", lip: "#c39a78"}; });
+    m.each((i, j, t, mt) => { if (t === "sand" && !wash.has(i + "," + j) && j < 111 && [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]].some(([a, b]) => wash.has((i + a) + "," + (j + b)))) { mt.c = ["#cfa07a", "#c9986f", "#d4a884"][hsh(i, j) % 3]; mt.side = "#a87a58"; mt.h = Math.max(GZ - 2.6, Math.min(GZ, CREEKZ + Math.max(0, j - 96) * .5 + 1.6)); } });
     // the railway's bed of broken stone
     m.each((i, j, t, mt) => { if (t === "void" || t === "rock" || j < 56 || j > 103 || Math.abs(i + .5 - RAIL) > 1.6) return; mt.c = ["#c4a48e", "#bb9a84", "#ceb09a"][hsh(i, j) % 3]; mt.h = GZ; });
     // at night the light is the street's: the ground sinks away from it
-    if (NIGHT) m.each((i, j, t, mt) => { if (t === "void" || t === "water" || !mt.c) return; const d = lineD(i + .5, j + .5, road), f = 1 - .3 * clamp((d - 5) / 15, 0, 1); mt.c = K.shade(mt.c, f); if (mt.side) mt.side = K.shade(mt.side, f); });
+    if (NIGHT) m.each((i, j, t, mt) => { if (t === "void" || !mt.c) return; const d = lineD(i + .5, j + .5, road), f = 1 - .3 * clamp((d - 5) / 15, 0, 1); mt.c = K.shade(mt.c, f); if (mt.side) mt.side = K.shade(mt.side, f); });
     const SPAN = new Map(), over = [];   // boards you walk on; what is painted on the ground, after it
     const h = (i, j) => { const q = SPAN.get(Math.floor(i) + "," + Math.floor(j)); if (q != null) return q; const t = (m.meta[Math.floor(i)] || [])[Math.floor(j)]; return t && t.h != null ? t.h : 0; };
     const kind = (i, j) => m.get(Math.floor(i), Math.floor(j));
@@ -148,10 +156,13 @@
     const grow = (S, a, b, z, s) => { const [x, y] = P(a, b, z), X = v => x + (v - x) * s, Y = v => y + (v - y) * s, c = [a * T, b * T, z];
       const ops = L => { for (const q of L) { if (q[0] === "p") for (let k = 0; k < q[1].length; k += 2) { q[1][k] = X(q[1][k]); q[1][k + 1] = Y(q[1][k + 1]); } else if (q[0] === "l") { q[1] = X(q[1]); q[2] = Y(q[2]); q[3] = X(q[3]); q[4] = Y(q[4]); q[6] *= s; } else if (q[0] === "t") { q[1] = [...q[1].slice(0, 4).map(v => v * s), X(q[1][4]), Y(q[1][5])]; } else { q[1] = X(q[1]); q[2] = Y(q[2]); q[3] *= s; q[4] *= s; } } };
       for (const it of S.items) { ops(it.ops); it.b = it.b.map((v, k) => c[k % 3] + (v - c[k % 3]) * s); it.sb = K.World.sbOf(it.b); } for (const L of [S.shadowP, S.pools, S.halos, S.water]) ops(L); };
+    const shades = [], rideLights = [], wires = [];
     const obj = (fn, o = {}) => {
       const sub = new K.World(), ret = fn(sub);
       if (!sub.items.length) { W.adopt(sub); return ret; }
       if (o.scale) grow(sub, ...o.scale);
+      // what rides away takes its shadow and its light along
+      if (o.rides) { shades.push({ops: sub.shadowP, key: -45, id: "shade:" + o.id, alpha: NIGHT ? .35 : .24}); sub.shadowP = []; if (opts.motion) { rideLights.push(...[...sub.pools, ...sub.halos].map(g => ({id: o.id, g: g.slice(1)}))); sub.pools = []; sub.halos = []; } }
       const it = K.World.merge(sub);
       it.id = o.id || null; it.alpha = o.alpha; it.layer = o.layer || 0; it.open = o.open; it.solid = o.solid;
       objs.push(it); W.adopt(sub);
@@ -167,7 +178,7 @@
     const wood = Pr.rnd("wood");
     const walkway = (i0, j0, i1, j1, ax = "i", z = GZ + 3) => { const d = new K.World(), g = GZ - .4; if (ax === "i") for (let a = i0; a < i1 - .01; a += .5) d.box(a + .02, j0, g, a + .48, j1, z, PLANKS[Math.floor(wood() * 3)]); else for (let b = j0; b < j1 - .01; b += .5) d.box(i0, b + .02, g, i1, b + .48, z, PLANKS[Math.floor(wood() * 3)]); over.push(...K.World.merge(d).ops); for (let a = Math.round(i0); a < Math.round(i1); a++) for (let b = Math.round(j0); b < Math.round(j1); b++) SPAN.set(a + "," + b, z); };
     walkway(43.6, 70.2, 60.4, 71.5); walkway(88.2, 76.3, 109, 77.6); walkway(73.2, 85.4, 74.5, 96.6, "j");
-    cartTrack(over, soft(TRACK, 3), () => GZ - .1, 0, 999); cartTrack(over, [[RAIL, 56.2], [RAIL, 103]], () => GZ, 0, 999, 1.3);
+    cartTrack(over, soft(TRACK, 3), () => GZ - .1, 0, 999); cartTrack(over, [[RAIL, 56.05], [RAIL, 103]], () => GZ, 0, 999, 1.3);
     walkway(110.6, 63.6, 113.2, 90.4, "j", GZ + 5);
 
     /* ---------- the two grand houses ---------- */
@@ -203,10 +214,12 @@
     const beacon = {pts: [P(lamp.i0, lamp.j0, lamp.z1), P(lamp.i1, lamp.j0, lamp.z1), P(lamp.i1, lamp.j0, lamp.z0), P(lamp.i1, lamp.j1, lamp.z0), P(lamp.i0, lamp.j1, lamp.z0), P(lamp.i0, lamp.j1, lamp.z1)], at: P((lamp.i0 + lamp.i1) / 2, lamp.j1, (lamp.z0 + lamp.z1) / 2)};
     if (NIGHT) W.pool(si0 + 3.5, sj1 + 1.4, GZ, 96, "#b98aff", .4);
     const POLES = [[99.9, 66.4], [90.6, 64.6], [80.6, 63.6], [70.8, 62.6], [59.6, 62.6], [47.6, 64.4]];
-    POLES.forEach(([a, b], k) => { obj(w => telePole(w, a, b, h(a, b)), {id: "pole:" + k}); if (k) { const [c, d] = POLES[k - 1]; for (const [q, zz] of [[-.5, 72.4], [.45, 72.4], [-.5, 65.4]]) obj(w => wire(w, a, b + q, h(a, b) + zz, c, d + q, h(c, d) + zz, 7, NIGHT), {id: "wire:" + k + ":" + (q < 0 ? 0 : 1) + (zz > 70 ? "t" : "b"), open: true}); } });
-    for (const q of [-.5, .45]) obj(w => wire(w, POLES[0][0], POLES[0][1] + q, h(...POLES[0]) + 72.4, si0 + 1.2, sj0 + 1.2 + q, zs + 73, 4, NIGHT), {id: "wire:in" + (q < 0 ? 0 : 1), open: true});
+    // each wire's line, from the Server room outwards, for the current that runs through it
+    const hang = (id, ...l) => { wires.push({id, pts: CampusMotion.hung(...l)}); return id; };
+    POLES.forEach(([a, b], k) => { obj(w => telePole(w, a, b, h(a, b)), {id: "pole:" + k}); if (k) { const [c, d] = POLES[k - 1]; for (const [q, zz] of [[-.5, 72.4], [.45, 72.4], [-.5, 65.4]]) obj(w => wire(w, a, b + q, h(a, b) + zz, c, d + q, h(c, d) + zz, 7, NIGHT), {id: hang("wire:" + k + ":" + (q < 0 ? 0 : 1) + (zz > 70 ? "t" : "b"), c, d + q, h(c, d) + zz, a, b + q, h(a, b) + zz, 7), open: true}); } });
+    for (const q of [-.5, .45]) obj(w => wire(w, POLES[0][0], POLES[0][1] + q, h(...POLES[0]) + 72.4, si0 + 1.2, sj0 + 1.2 + q, zs + 73, 4, NIGHT), {id: hang("wire:in" + (q < 0 ? 0 : 1), si0 + 1.2, sj0 + 1.2 + q, zs + 73, POLES[0][0], POLES[0][1] + q, h(...POLES[0]) + 72.4, 4), open: true});
     for (const [n, zz] of [[0, 73.2], [1, 66.2]]) for (const q of [-.5, .45]) obj(w => wire(w, si0 + 1.2, sj0 + 1.2 + q, zs + zz, si0 + 3.2, sj0 + 1.2 + q, zs + zz, 2.4, NIGHT), {id: "wire:roof" + n + (q < 0 ? 0 : 1), open: true});
-    obj(w => windPump(w, 105.4, 66.4, h(105.4, 66.4)), {id: "windpump"});
+    const pump = obj(w => windPump(w, 105.4, 66.4, h(105.4, 66.4), opts.motion), {id: "windpump"});
     obj(w => tankStand(w, 107.4, 62.8, h(107.4, 62.8), .9), {id: "tank:power"});
 
     /* ---------- the mine: the portal in the mesa's foot, the shaft tower on the ledge over it, the assay office beside it ---------- */
@@ -278,8 +291,9 @@
     const zr = GZ + .5, zp = GZ + 5;
     obj(w => haltShelter(w, 110.9, 64.4, 112.7, 68.6, zp, NIGHT), {id: "halt"});
     obj(w => townGate(w, 109.9, 79, 86.6, GZ - .4, NIGHT), {id: "gate"});
-    const TS = 1.3; for (const [id, fn, b] of [["engine", engine, 96], ["tender", tender, 89.3], ["ore", oreWagon, 86.2], ["coach", coach, 81.2]]) obj(w => fn(w, RAIL, b, zr, NIGHT), {id: "train:" + id, scale: [RAIL, b, zr, TS]});
+    const TS = 1.3; for (const [id, fn, b] of [["engine", engine, 96], ["tender", tender, 89.3], ["ore", oreWagon, 86.2], ["coach", coach, 81.2]]) obj(w => fn(w, RAIL, b, zr, NIGHT), {id: "train:" + id, scale: [RAIL, b, zr, TS], rides: true});
     obj(w => steam(w, RAIL, 96 - 1.2 * TS, zr + 43 * TS, 0, 1.15, NIGHT), {id: "steam:stack", open: true}); obj(w => steam(w, RAIL + .95, 94.5, zr + 9, 1, .34, NIGHT), {id: "steam:cylinder", open: true});
+    obj(w => tunnelBack(w, RAIL, 56, GZ, NIGHT), {id: "tunnel:back"}); obj(w => tunnelFront(w, RAIL, 56, GZ), {id: "tunnel:front", open: true});
     obj(w => bufferStop(w, RAIL, 102.4, GZ), {id: "buffers"}); obj(w => stopBlock(w, 105.9, 84.7, GZ), {id: "buffers:ore"});
 
     /* ---------- wagons and animals ---------- */
@@ -304,16 +318,11 @@
     for (const [k, [a, b]] of LAMPS.entries()) obj(w => oilLamp(w, a, b, h(a, b), NIGHT), {id: "lantern:" + k});
     for (const [k, [a, b]] of [[110.95, 71.8]].entries()) obj(w => oilLamp(w, a, b, zp, NIGHT), {id: "lantern:halt:" + k});
 
-    /* ---------- the creek: cottonwoods, ducks, the fall over the edge of the land into the sea ---------- */
-    const FALL = {...FALLS, z: CREEKZ + .4}, waterT = []; m.each((i, j, t) => { if (t === "water") waterT.push([i, j]); });
-    obj(w => waterfall(w, FALL, NIGHT, {z: FALL.z, drop: FALL.z - SEAZ - 1, arc: 1, solid: true}), {id: "cascade"});
-    obj(w => splash(w, 75.5, FALLS.j + 1.6, SEAZ, NIGHT, (a, b) => b > FALLS.j), {id: "cascade:foam"});
+    /* ---------- the wash: a dry cave, Joshua trees and the tallest cactus along the banks ---------- */
     obj(w => spring(w, SPRING.c, SPRING.j, CREEKZ, NIGHT), {id: "spring"});
-    const duckSpots = [[68, 101.4, {}], [71.6, 103.4, {white: true, dir: "SE"}], [65.6, 100.4, {white: true}]];
-    for (const [k, [a, b, o]] of duckSpots.entries()) if (kind(a, b) === "water") obj(w => Pr.duck(w, a, b, CREEKZ, {...o, swims: true}), {id: "duck:" + (o.dir || "SW") + ":" + k});
-    const ducks = swimRounds(duckSpots.map(([a, b, o], k) => [a, b, "duck:" + (o.dir || "SW") + ":" + k]).filter(([a, b]) => kind(a, b) === "water"), waterT, []);
-    const rt = Pr.rnd("cottonwoods"), TREES = [[32.5, 84.5, 40, 1.4], [44.4, 95, 46, 1.6], [50.4, 99.4, 40, 1.4], [59.4, 94.4, 44, 1.5], [60.6, 102.4, 50, 1.7], [68.6, 107.6, 44, 1.5], [82.4, 107.4, 48, 1.6], [79.4, 111, 38, 1.3], [41.6, 83.8, 38, 1.3]];
-    TREES.forEach(([a, b, H, r], k) => { const ops = [], z = h(a, b), c = ["#8ea65c", "#7f9a55", "#9cb068"][k % 3]; jungleTree(ops, {a, b, H, r, c, rim: true}, z, rt); obj(w => { w.raw(ops, a - r, b - r, z, a + r, b + r, z + H * 1.5); w.shadowEllipse(a, b, r * .9, z); }, {id: "tree:" + k, solid: [a - .3, b - .3, a + .3, b + .3]}); });
+    const rt = Pr.rnd("joshua");
+    for (const [k, [a, b, H]] of [[32.5, 84.5, 40], [50.4, 99.4, 46], [60.6, 102.8, 52], [82.4, 107.4, 44]].entries()) obj(w => joshua(w, a, b, h(a, b), H, rt), {id: "joshua:" + k, solid: [a - .3, b - .3, a + .3, b + .3]});
+    for (const [k, [a, b, H]] of [[41.6, 83.8, 46], [44.4, 95, 62], [59.4, 94.4, 54], [68.6, 107.6, 58], [73.4, 109.4, 38], [57.6, 92.6, 34], [38.2, 90.2, 50]].entries()) obj(w => saguaro(w, a, b, h(a, b), H, rt), {id: "cactus:wash" + k, solid: [a - .3, b - .3, a + .3, b + .3]});
 
     /* ---------- outside town: the camp fire, bones, a dead tree with its bird ---------- */
     const FR = [97.6, 103.6], zf = h(...FR); obj(w => campfire(w, ...FR, zf, NIGHT), {id: "campfire"});
@@ -326,14 +335,14 @@
     npc("researcher", 2, "read", "SW", 45.5, 71.1, GZ + 3); npc("lead", 3, "mug", "SW", 79.9, 78.8, h(80, 78.8)); npc("sales", 7, "sit", "SW", FR[0] - .7, FR[1] - 1.9, zf + 4.6); npc("dev", 23, "sit", "SE", FR[0] - 1.8, FR[1] + .1, zf + 4.6);
     npc("marketing", 5, "wave", "SW", 111.7, 69.9, zp, "happy"); npc("designer", 5, "idle", "SE", 73.9, 92.9, GZ + 3); npc("lead", 2, "point", "NW", 74.6, 101.6, h(74.6, 101.6)); npc("dev", 12, "idle", "SE", 98.2, 92.7, h(98.2, 92.7));
     for (const [a, b, v] of [[38.4, 73, "NW"], [37.6, 77.5, "NW"], [37, 72, "NW"]]) spot("look", a, b, h(a, b), v);
-    for (const [a, b, v] of [[74.6, 101.6, "NW"], [74.6, 104.4, "NW"]]) spot("ducks", a, b, h(a, b), v);
+    for (const [a, b, v] of [[74.6, 101.6, "NW"], [76.4, 104.4, "NW"]]) spot("look", a, b, h(a, b), v);
     // more to do about town: the horses in the corral, the store's and the saloon's porch, the platform, the church, the smithy
     for (const [act, a, b, v] of [["point", 57, 82.8, "SW"], ["idle", 60, 82, "SW"], ["mug", 49.5, 71.1, "SW"], ["read", 90.1, 74.9, "NE"], ["idle", 99.7, 76, "NE"], ["look", 110.9, 72.9, "SE"], ["wave", 107.9, 77.9, "SW"], ["mug", 73.8, 96.5, "SE"], ["read", 88.9, 60.6, "SW"], ["point", 98.9, 90.6, "SW"], ["idle", 94.9, 98.9, "SE"], ["read", 54.9, 77.9, "SW"]]) spot(act, a, b, h(a, b), v);
 
     obj(w => { const o = []; stones(o, 85.6, 99.4, h(85.6, 99.4), 1.1, Pr.rnd("liz")); w.raw(o, 85.1, 99, h(85.6, 99.4), 86.4, 99.8, h(85.6, 99.4) + 10); lizard(w, 85.6, 99.36, h(85.6, 99.4) + 10); }, {id: "lizard"});
 
     /* ---------- what grows and lies about: little in town, more towards the rock ---------- */
-    const boxT = objs.map(it => [it.b[0] / T, it.b[1] / T, it.b[3] / T, it.b[4] / T, it.b[5]]), byDiag = [], plants = [];
+    const boxT = objs.map(it => [it.b[0] / T, it.b[1] / T, it.b[3] / T, it.b[4] / T, it.b[5]]), byDiag = [], plants = [], lone = [];
     const near = (a, b, r) => boxT.some(([p, q, x, y]) => a > p - r && a < x + r && b > q - r && b < y + r) || npcs.some(n => Math.hypot(n.i - a, n.j - b) < r + .5) || spots.some(n => Math.hypot(n.i - a, n.j - b) < r + .4);
     const waysD = (a, b) => Math.min(lineD(a, b, church), lineD(a, b, camp), segD(a, b, ...LANE) - .8, lineD(a, b, TRACK) + .3);
     const flatAt = (a, b, r) => { const z = h(a, b); return [[-r, -r], [r, -r], [-r, r], [r, r]].every(([p, q]) => kind(a + p, b + q) === "sand" && Math.abs(h(a + p, b + q) - z) < .1); };
@@ -344,26 +353,30 @@
     const put = (fn, a, b, ...q) => { const d = Math.floor(a) + Math.floor(b); fn(byDiag[d] = byDiag[d] || [], a, b, h(a, b), ...q); plants.push([a, b]); };
     m.each((i, j, t, mt) => {
       // every tile its own dice: nothing moves elsewhere when a department opens or a tower grows
-      const rg = Pr.rnd("range" + i + "," + j), u = rg(), v = rg(), x = rg(), a = i + .2 + v * .6, b = j + .2 + x * .6; if (t !== "sand" || mt.h < 0 && mt.h > -6 && u > .2 || mt.h < -6 || i < 2 || j < 2) return;
+      const rg = Pr.rnd("range" + i + "," + j), u = rg(), v = rg(), x = rg(), a = i + .2 + v * .6, b = j + .2 + x * .6; if (t !== "sand" || mt.h < 0 && mt.h > -6 && u > .2 || mt.h < -6 || i < 2 || j < 2 || wash.has(i + "," + j)) return;
       const rd = lineD(a, b, road), w = waysD(a, b), off = offH(a, b); if (rd < 4.6 || w < 1.7 || Math.abs(a - RAIL) < 2 || underRail(a, b) || [[-1.3, 0], [1.3, 0], [0, -1.3], [0, 1.3]].some(([p, q]) => rise(i, j) !== rise(Math.floor(a + p), Math.floor(b + q))) || near(a, b, .75) || plants.some(([p, q, s]) => Math.abs(p - a) < (s || .9) && Math.abs(q - b) < (s || .9))) return;
       const wild = clamp((Math.min(rd, off + 2) - 4) / 9, .25, 1), gn = N1(a, b, .9) + (blk(i, j, 2) % 10) / 22, grove = N1(a + 33, b - 12, 1.1) + N1(a, b + 50, 2.6) * .4, sage = gn > .6, calm = grove < .16 && !sage, [px, py] = toPx(a, b), home = px > -60 && px < 1760 && py > -20 && py < 1330;
-      if (u < .013 * wild && rd > 7 && off > 3.4 && flatAt(a, b, .8) && !near(a, b, 2)) { const H = 30 + v * 30; if (home) obj(w => saguaro(w, a, b, h(a, b), H, rg), {id: "cactus:" + plants.length, solid: [a - .25, b - .25, a + .25, b + .25]}); else { const s = new K.World(); saguaro(s, a, b, h(a, b), H, rg); const d = i + j; (byDiag[d] = byDiag[d] || []).push(...K.World.merge(s).ops); W.adopt(s); } plants.push([a, b, 2.2]); }
+      if (u < .026 * wild && rd > 7 && off > 3.4 && flatAt(a, b, .8) && !near(a, b, 2)) { const H = 28 + v * v * 40; if (home) obj(w => saguaro(w, a, b, h(a, b), H, rg), {id: "cactus:" + plants.length, solid: [a - .25, b - .25, a + .25, b + .25]}); else { const s = new K.World(); saguaro(s, a, b, h(a, b), H, rg); const d = i + j; (byDiag[d] = byDiag[d] || []).push(...K.World.merge(s).ops); W.adopt(s); lone.push([i, j, H]); } plants.push([a, b, 2.2]); }
       else if (calm ? u > .014 && u < .998 : false) return;
-      else if (u < .03 * wild) put(prickly, a, b, rg); else if (u < .042 * wild) put(barrelCactus, a, b, rg); else if (u < .068 * wild) { if (flatAt(a, b, 1.1) && !behindMill(a, b) && !plants.some(([p, q]) => Math.abs(p - a) < 1.8 && Math.abs(q - b) < 1.8)) { put(agave, a, b, .8 + v * .5, rg); plants[plants.length - 1].push(1.8); } }
+      else if (u < .045 * wild) put(prickly, a, b, rg); else if (u < .058 * wild) put(barrelCactus, a, b, rg); else if (u < .08 * wild) { if (flatAt(a, b, 1.1) && !behindMill(a, b) && !plants.some(([p, q]) => Math.abs(p - a) < 1.8 && Math.abs(q - b) < 1.8)) { put(agave, a, b, .8 + v * .5, rg); plants[plants.length - 1].push(1.8); } }
       else if (u < (sage ? .26 : .13)) put((o, p, q, z, r) => bush(o, p, q, z, {r: .18 + v * v * .32, H: 5 + x * 7, c: ["#97a88a", "#8a9d80", "#a5b496"][Math.floor(v * 3)]}, () => .5), a, b, rg);
       else if (u < (sage ? .42 : .24)) put(dryGrass, a, b, rg); else if (u < (sage ? .43 : .26)) put(stones, a, b, .5 + v * .6, rg); else if (u > .998 && flatAt(a, b, .4)) put(tumbleweed, a, b, rg);
     });
     for (const [a, b] of [[45.6, 81.2], [87.6, 86.4], [103.2, 90.6], [104.6, 97.6]]) if (!near(a, b, .5)) put(tumbleweed, a, b, Pr.rnd("tw" + a));
-    for (const [a, b] of [[107.4, 99.6], [78.6, 58.6], [41.6, 87.6]]) if (kind(a, b) === "sand") put(bones, a, b);
+    for (const [a, b] of [[107.4, 99.6], [78.6, 58.6], [41.6, 87.6], [67.2, 101.2]]) if (kind(a, b) === "sand") put(bones, a, b);
 
     /* ---------- the ground, row by row, with what grows on it; then what lies on it ---------- */
-    const rs = Pr.rnd("stream"); for (const [i, j] of waterT) if (rs() < .5) { const a = i + rs() * .6, b = j + rs() * .8, d = i + j; (byDiag[d] = byDiag[d] || []).push(["p", [P(a, b, CREEKZ), P(a + .36, b, CREEKZ), P(a + .36, b + .07, CREEKZ), P(a, b + .07, CREEKZ)].flat(), NIGHT ? "#7ab0c8" : "#dff4f4", .6, 0]); }
+    // (the mud's cracks: a crooked net, each tile its own)
+    const crackAt = (o, i, j, z) => { const g = Pr.rnd("mud" + i + "," + j), c = K.lit("#a98668", [0, 0, 1]), x = i + .2 + g() * .6, y = j + .2 + g() * .6; for (const [p, q] of [[i, j + .3 + hsh(i, j) % 4 * .1], [i + 1, j + .3 + hsh(i + 1, j) % 4 * .1], [i + .3 + hsh(j, i) % 4 * .1, j], [i + .3 + hsh(j + 1, i) % 4 * .1, j + 1]]) if (g() < .8) o.push(["l", ...P(x, y, z), ...P(p, q, z), c, .9, null, null]); };
+    for (const t of wash) { const [i, j] = t.split(",").map(Number), d = i + j; if (m.get(i, j) === "sand") crackAt(byDiag[d] = byDiag[d] || [], i, j, h(i, j)); }
     G.terrain(W, m, th, {after: d => { for (const q of byDiag[d] || []) W.base.push(q); }});
     W.base.push(...over);
-    sea(W, {X0, Y0, XN, YN, isLand, dc, N1, SEA, NIGHT, at, toPx, inside, lineD, LAGOON: [], REEF: []});
+    // the desert all round it: the same sand, rock and growth, simpler, fading to one colour (the app's backdrop) far out
+    const BACK = K.lit(NIGHT ? K.shade("#e2bc98", .7) : "#e2bc98", [0, 0, 1]), kept = DESERTS[NIGHT] = DESERTS[NIGHT] || {}, open = kept.open || (kept.open = desert(W, {isLand, N1, hsh, blk, WIDE, MESAS, FAR, mesa: (i, j) => { const e = mesa(i, j, WIDE, 0); return [e, scree]; }, sandC, inWash, MUD, crackAt, STRATA, toPx, P, NIGHT, BACK}));
+    kept.ops = kept.ops || W.under;
 
     /* ---------- the air: birds of prey over the mesa, a balloon ---------- */
-    for (const [k, [x, y, z, up]] of [[560, 90, 190, 1], [610, 62, 200, 0], [500, 58, 210, 0], [1560, 210, 90, 1], [60, 1130, 60, 0]].entries()) { const [a, b] = at(x, y + z * 1.08); obj(w => Pr.flyer(w, a, b, z, {up, col: k < 3 ? "#4a3a40" : "#fbfaf6", tip: k < 3 ? "#2e2428" : "#4a4460"}), {layer: 2, id: "flyer:" + k}); }
+    for (const [k, [x, y, z, up]] of [[560, 90, 190, 1], [610, 62, 200, 0], [500, 58, 210, 0], [1560, 210, 90, 1], [60, 1130, 60, 0]].entries()) { const [a, b] = at(x, y + z * 1.08); obj(w => Pr.flyer(w, a, b, z, {up, col: k < 3 ? "#4a3a40" : "#8a5c40", tip: k < 3 ? "#2e2428" : "#5a3a2c"}), {layer: 2, id: "flyer:" + k}); }
     const far = [], BAL = [...at(1400, 330), 178];
     far.push([balloon(...BAL, NIGHT, W), 2, 1, "balloon"]);
 
@@ -389,41 +402,68 @@
     const boxes = objs.filter(it => !(it.id || "").startsWith("car:")).map(it => ({i0: it.b[0] / T, j0: it.b[1] / T, i1: it.b[3] / T, j1: it.b[4] / T, key: keyOf.get(it), id: it.id || null, h: it.b[5]}));
     const out = objs.map(it => ({ops: it.ops, key: keyOf.get(it) + (it.layer === 2 ? 300 : 0), id: it.id || null, alpha: it.alpha}));
     far.forEach(([ops, layer, alpha, id], k) => out.push({ops, key: 500 + k, id, alpha}));
+    out.push(...shades);
+    // what the app moves (campus-motion.js): parts it takes out when it needs them, and where things run
+    let motion = null;
+    if (opts.motion) {
+      for (let k = 0; k < 2; k++) { const ops = []; tumbleweed(ops, 0, 0, 0, Pr.rnd("roll" + k)); out.push({ops, key: 0, id: "roll:" + k}); }
+      const f0 = [SM.i1 - 1.5, SM.j1 - 1.35];
+      // what stops the blowing sand: rock, houses and the painted cactus, and all the ground a mesa hides behind it
+      const D0 = -40, DN = 220, shut = new Uint8Array(DN * DN), bar = (i, j) => { i -= D0; j -= D0; if (i >= 0 && j >= 0 && i < DN && j < DN) shut[i * DN + j] = 1; };
+      for (let i = D0; i < D0 + DN; i++) for (let j = D0; j < D0 + DN; j++) { const t = m.get(i, j), H = isLand(i, j) ? (t === "rock" ? m.meta[i][j].h : rise(i, j)) : open(i, j); if (H > 5) for (let k = 0; k <= H * 1.08 / 16 + .5; k++) bar(i - k, j - k); }
+      for (const [i, j, H] of [...open.stand, ...lone]) for (let k = 0; k <= H * 1.08 / 16; k++) bar(i - k, j - k);
+      for (const [p, q, r2, s2] of HOUSES) for (let i = Math.floor(p); i < r2; i++) for (let j = Math.floor(q); j < s2; j++) bar(i, j);
+      motion = {sand: CampusMotion.seaMap({X0: D0, Y0: D0, XN: DN, YN: DN, isLand: (i, j) => shut[(i - D0) * DN + j - D0] === 1}, GZ, 1), devils: [[[104.4, 113.9], [101.2, 92.3], [119.9, 116.2]], [[65.5, 110.7], [38.4, 109.7], [71.5, 110.3]]], wires, pump, rideLights,
+        train: {rail: RAIL, half: 1.5, mouth: 56, z: GZ, top: 60, stack: P(RAIL, 96 - 1.2 * TS, zr + 43 * TS), away: 48},
+        fires: [{at: P(...FR, zf + 12), on: "campfire", r: 1}], sparks: [{at: P(f0[0] + .2, f0[1], GZ + 17), on: "house:smithy"}],
+        rolls: [[[72.5, 97.5], [112, 97]], [[58.5, 77], [105, 80]]], laundry: true};
+    }
 
-    /* ---------- the two framings: home (the street; the island runs out of the picture) and world (the whole island) ---------- */
-    const home = [HOME[0] - HOME[2] / 2, HOME[1] - HOME[2] / 1.37 / 2, HOME[0] + HOME[2] / 2, HOME[1] + HOME[2] / 1.37 / 2], world = [-1720, 100, 1720, 2060], lip = [P(FALL.i0, FALL.j, FALL.z), P(FALL.i1, FALL.j, FALL.z)];
-    return {P, parts: {island: home, sea: SEA, world, under: W.under, base: W.base, water: W.water, shadows: W.shadowP, light: [...W.pools, ...W.halos], objs: out, boxes, topParts, hits, racks, rackPanels, beacon, labels, storeys, towers, footprints, grounds, streams, lanes: LANES, npcs, rackSpots,
-      fountain: P(WT.ib + .2, (WT.j0 + WT.j1) / 2, GZ + 30), lamp: LT.lamp, burner: P(BAL[0], BAL[1], BAL[2] - 21), jets, fall: lip, cascade: lip, vents, cars, ducks, walk, view: home, mine}};
+    /* ---------- the two framings: home (the street) and world (the town and the desert round it) ---------- */
+    const home = [HOME[0] - HOME[2] / 2, HOME[1] - HOME[2] / 1.37 / 2, HOME[0] + HOME[2] / 2, HOME[1] + HOME[2] / 1.37 / 2], world = [-1720, 100, 1720, 2060];
+    return {P, parts: {island: home, sea: BACK, world, under: kept.ops, base: W.base, water: W.water, shadows: W.shadowP, light: [...W.pools, ...W.halos], objs: out, boxes, topParts, hits, racks, rackPanels, beacon, labels, storeys, towers, footprints, grounds, streams, lanes: LANES, npcs, rackSpots,
+      fountain: P(WT.ib + .2, (WT.j0 + WT.j1) / 2, GZ + 30), lamp: LT.lamp, burner: P(BAL[0], BAL[1], BAL[2] - 21), jets, fall: [], cascade: [], vents, cars, ducks: [], walk, view: home, mine, motion}};
   }
 
-  /* ---------- the sea ---------- */
-  function sea(W, o) {
-    const {X0, Y0, XN, YN, isLand, dc, N1, SEA, NIGHT, at, toPx, inside, lineD, LAGOON, REEF} = o, Z = SEAZ, U = W.under;
-    // how far out each colour reaches (tiles from the coast), wider before the front beaches; ends in the app's own blue
-    const DAY = [[1.6, "#a4eedd"], [3.6, "#74dfd2"], [6.4, "#4fcbcb"], [9.2, "#37b0c2"], [12.5, "#2b97b6"], [16.5, "#2382ab"]], NGT = [[1.6, "#2f7f96"], [3.6, "#266f8c"], [6.4, "#1f5f80"], [9.2, "#184d70"], [12.5, "#133e61"], [16.5, "#103253"]], B = NIGHT ? NGT : DAY;
-    const reef = REEF.map(p => p && at(...p));
-    const band = (i, j) => { if (isLand(i, j)) return -1; const [x, y] = toPx(i + .5, j + .5), c = dc(i, j), n = N1(i, j, 1.4) * 1.7 * Math.min(1, c / 4) + (N1(i + 17, j - 9, .55) * 5.5 + N1(j, i + 31, .9) * 3) * Math.max(0, Math.min(1, (c - 2.5) / 7)), wide = .6 + .5 * Math.max(0, Math.min(1, (y - 200) / 700)), rf = lineD(i + .5, j + .5, reef);
-      const d = c / wide + n; let k = 0; while (k < B.length && d >= B[k][0]) k++;
-      // the lagoon stays turquoise all over, pale over its sand banks; outside the reef it falls away quickly
-      if (inside(x + n * 9, y + n * 5, LAGOON)) { const q = c + n * 1.3; k = Math.min(k, q < 1.5 ? 0 : q < 4.6 || N1(i + 30, j, 1.5) > .5 ? 1 : 2); } else if (rf < 2.4 + n * .5) k = Math.min(k, 2); else if (rf < 4.6 + n) k = Math.min(k, 3);
-      return k; };
-    const q = (a0, b0, a1, b1, c, al = null, seam = 0) => U.push(["p", [P(a0, b0, Z), P(a1, b0, Z), P(a1, b1, Z), P(a0, b1, Z)].flat(), c, al, seam]);
-    const G = []; for (let i = 0; i < XN; i++) { G[i] = new Int8Array(YN); for (let j = 0; j < YN; j++) G[i][j] = band(i + X0, j + Y0); }
-    for (let i = 0; i < XN; i++) for (let j = 0; j < YN;) { const b = G[i][j]; let e = j + 1; while (e < YN && G[i][e] === b) e++; const c = b < 0 ? 0 : b; if (c < B.length) q(i + X0, j + Y0, i + X0 + 1, e + Y0, B[c][1], null, .5); j = e; }
-    const r = Pr.rnd("surf"), F = NIGHT ? ["#8ff0ff", "#5fd0f0", "#48a8d8"] : ["#ffffff", "#f0fffb", "#d8f6f0"];
-    // coral under the clear water, dark specks
-    for (let k = 0; k < 260; k++) { const i = 40 + r() * 80, j = 55 + r() * 68, [x, y] = toPx(i, j); if (isLand(Math.floor(i), Math.floor(j)) || !inside(x, y, LAGOON) || dc(Math.floor(i), Math.floor(j)) < 2.6 || N1(i, j, 2.4) < .12) continue; const s = .2 + r() * .5; q(i, j, i + s, j + s * .8, NIGHT ? "#1a5a72" : ["#3bb5b6", "#45bdb4", "#5cc7ae"][k % 3], .75); }
-    // surf: broken white lines where the colours change near the coast, the brightest on the sand
-    for (let i = 1; i < XN - 1; i++) for (let j = 1; j < YN - 1; j++) { const me = G[i][j]; if (me < 0 || me > 2) continue; const c = dc(i + X0, j + Y0); if (me && c > 7) continue; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = G[i + a][j + b]; if (n >= me || (me && n !== me - 1)) continue; if (r() < [0, .4, .75][me]) continue;
-      const w = me ? .1 + r() * .1 : .24 + r() * .3, x = i + X0, y = j + Y0, l = me ? r() * .4 : 0; if (a) q(a > 0 ? x + 1 - w : x, y + l, a > 0 ? x + 1 : x + w, y + 1, F[me], (NIGHT ? [.42, .22, .14] : [.95, .6, .4])[me]); else q(x + l, b > 0 ? y + 1 - w : y, x + 1, b > 0 ? y + 1 : y + w, F[me], (NIGHT ? [.42, .22, .14] : [.95, .6, .4])[me]);
-      if (NIGHT && me === 0 && toPx(x, y)[1] > 640 && r() < .1) W.halo(x + .5, y + .5, Z, 17, "#38d0ff", .2); } }
-    // the reef: one closed line of surf on it, pale water behind it, with the channel to the open sea left free
-    { const seen = new Set(); for (let k = 1; k < reef.length; k++) if (reef[k - 1] && reef[k]) { const p = reef[k - 1], t = reef[k], n = 60; for (let s = 0; s <= n; s++) { const i = Math.floor(p[0] + (t[0] - p[0]) * s / n), j = Math.floor(p[1] + (t[1] - p[1]) * s / n); if (!isLand(i, j)) seen.add(i + "," + j); } }
-      const has = (i, j) => seen.has(i + "," + j); for (const v of seen) { const [i, j] = v.split(",").map(Number); for (const [a, b] of [[-1, 0], [0, -1], [-1, -1]]) if (!has(i + a, j + b)) q(i + a, j + b, i + a + 1, j + b + 1, B[0][1], .55); }
-      for (const v of seen) { const [i, j] = v.split(",").map(Number), c = NIGHT ? "#5fa8c4" : "#ffffff", al = NIGHT ? .6 : .92, w = .42; q(i, j, i + 1, j + 1, B[0][1], .9); if (!has(i, j + 1)) q(i, j + 1 - w, i + 1, j + 1, c, al); if (!has(i + 1, j)) q(i + 1 - w, j, i + 1, j + (has(i, j + 1) ? 1 : 1 - w), c, al); } }
-    // the swell: short light strokes, in patches; outside the lagoon long rollers
-    for (let k = 0; k < 1100; k++) { const i = X0 + r() * XN, j = Y0 + r() * YN, bd = band(Math.floor(i), Math.floor(j)); if (bd < 1 || N1(i, j, .9) + r() * .5 < .1) continue; const l = (.7 + r() * 1.6) * (bd < 3 ? .6 : 1); q(i, j, i + l, j + .1, NIGHT ? "#6aa8d0" : bd < 3 ? "#dcfaf4" : "#bfeaf4", NIGHT ? .22 : .4); if (r() < .5) q(i + .4, j + .5, i + .4 + l * .6, j + .58, NIGHT ? "#6aa8d0" : "#bfeaf4", NIGHT ? .16 : .3); }
+  /* ---------- the desert beyond the town's own map: painted on the underlay, in the same blocks ---------- */
+  function desert(W, o) {
+    const {isLand, N1, hsh, blk, WIDE, mesa, sandC, inWash, MUD, crackAt, STRATA, toPx, P, NIGHT, BACK} = o, U = W.under, Z = GZ, dim = c => NIGHT ? K.shade(c, .7) : c, top = c => K.lit(dim(c), [0, 0, 1]);   // (by night as dark as the town's own ground away from its lamps)
+    const L = -2620, R = 4320, T0 = -1040, B0 = 2560;   // how far it is drawn (the plan's px)
+    const num = c => { const v = parseInt(c.slice(1), 16); return [v >> 16, v >> 8 & 255, v & 255]; }, back = num(BACK[0] === "#" ? BACK : "#e2bc98");
+    const fade = (c, t) => { if (t <= 0 || c[0] !== "#") return c; const a = num(c); return "#" + a.map((v, k) => Math.round(v + (back[k] - v) * t).toString(16).padStart(2, "0")).join(""); };
+    const quad = (O, a0, b0, a1, b1, z, c, seam = .5) => O.push(["p", [P(a0, b0, z), P(a1, b0, z), P(a1, b1, z), P(a0, b1, z)].flat(), c, null, seam]);
+    const face = (O, a0, b0, a1, b1, z0, z1, c) => O.push(["p", [P(a0, b0, z0), P(a1, b1, z0), P(a1, b1, z1), P(a0, b0, z1)].flat(), c, null, .4]);
+    const seen = (i, j) => { const [x, y] = toPx(i, j); return x > L && x < R && y > T0 && y < B0; }, far = (i, j) => { const [x, y] = toPx(i, j), d = Math.max((Math.abs(x - 850) - 1900) / 1300, (Math.abs(y - 760) - 1050) / 620); return Math.min(1, Math.max(0, d)); };
+    const stand = [], H = new Map(), key = (i, j) => (i + 400) * 2000 + j + 400;
+    // rock in front of the town's map stays low enough not to be cut off by the ground behind it
+    const at0 = (i, j) => { const k0 = key(i, j); let v = H.get(k0); if (v) return v; let [e, s] = mesa(i, j); if (e > 0) for (let k = 1; k < 16; k++) if (isLand(i - k, j - k)) { e = Math.min(e, (k - 1) * 14); break; } v = e > 0 ? [e, s] : [0, false]; H.set(k0, v); return v; };
+    const rows = new Map(), row = d => { let q = rows.get(d); if (!q) rows.set(d, q = []); return q; };
+    const i0 = -140, i1 = 300;
+    for (let i = i0; i < i1; i++) for (let j = i0; j < i1; j++) {
+      if (!seen(i + .5, j + .5) || isLand(i, j) && isLand(i - 1, j) && isLand(i + 1, j) && isLand(i, j + 1) && isLand(i, j - 1)) continue;
+      const t = far(i, j), [e, sc] = isLand(i, j) ? [0, false] : at0(i, j), O = row(i + j);
+      if (e > 0) {
+        const c = (sc ? ["#d6946e", "#cf8a64", "#dca07c"] : e > 90 ? ["#e2976f", "#e69c75", "#dd9169"] : e > 40 ? ["#d98a63", "#dd906a", "#d4845c"] : ["#d28a66", "#cc825e", "#d8946e"])[hsh(j, i) % 3];
+        for (const [a, b, n, x0, y0, x1, y1] of [[1, 0, [1, 0, 0], i + 1, j, i + 1, j + 1], [0, 1, [0, 1, 0], i, j + 1, i + 1, j + 1]]) { const lo = isLand(i + a, j + b) ? 0 : at0(i + a, j + b)[0]; if (lo >= e) continue; let z = GZ + lo; for (const [zt, col] of STRATA) { if (zt <= z) continue; const z1 = Math.min(zt, GZ + e); face(O, x0, y0, x1, y1, z, z1, fade(K.lit(sc ? ["#b5613f", "#ad5838", "#bd6a48"][hsh(i, j) % 3] : col, n), t)); z = z1; if (z >= GZ + e) break; } }
+        quad(O, i, j, i + 1, j + 1, GZ + e, fade(top(c), t), .4); continue;
+      }
+      const wet = inWash(i, j);
+      if (t < 1) { const c = fade(top(wet ? MUD[hsh(i, j) % 3] : sandC(i, j, WIDE)), t); quad(U, i, j, i + 1, j + 1, Z, c); }
+      if (isLand(i, j) || t > .6) continue;
+      const g = Pr.rnd("far" + i + "," + j), u = g(), v = g(), a = i + .2 + v * .6, b = j + .2 + g() * .6, n = N1(i, j, .7), clump = N1(i + 40, j - 15, 1.5) + N1(i, j + 9, 3.1) * .5;
+      if (wet) { crackAt(U, i, j, Z); continue; }
+      // the wind's ripples, in fields
+      if (n < -.12 && (j + Math.round(N1(i, 7, 2) * 1.4)) % 3 === 0) { quad(U, i, j + .34, i + 1, j + .46, Z, fade(top("#ecd0b0"), t), 0); quad(U, i, j + .46, i + 1, j + .56, Z, fade(top("#d6ae8a"), t), 0); }
+      if (g() > (clump > .1 ? 1 : .22)) continue;   // it grows in clumps, with bare sand between
+      const room = [[1, 0], [0, 1], [1, 1], [-1, 0], [0, -1], [2, 2], [3, 3]].every(([p, q]) => !isLand(i + p, j + q) && at0(i + p, j + q)[0] === 0);
+      if (u < .02) { if (room) { const s = new K.World(); const tall = 28 + v * v * 42; (g() < .16 ? joshua : saguaro)(s, a, b, Z, tall, g); stand.push([i, j, tall]); for (const q of s.shadowP) { const c = [...q]; c[3] = NIGHT ? .3 : .22; O.push(c); } O.push(...K.World.merge(s).ops); } }
+      else if (u < .034) prickly(O, a, b, Z, g); else if (u < .042) barrelCactus(O, a, b, Z, g); else if (u < .05) agave(O, a, b, Z, .8 + v * .5, g);
+      else if (u < .09) bush(O, a, b, Z, {r: .2 + v * v * .32, H: 5 + v * 7, c: ["#97a88a", "#8a9d80", "#a5b496"][Math.floor(v * 3)]}, () => .5); else if (u < .13) dryGrass(O, a, b, Z, g); else if (u < .15) stones(O, a, b, Z, .5 + v * .8, g);
+    }
+    for (const d of [...rows.keys()].sort((a, b) => a - b)) U.push(...rows.get(d));
+    return Object.assign((i, j) => seen(i, j) ? at0(i, j)[0] : 0, {stand});
   }
+
 
   function campfire(w, a, b, z, NIGHT) {
     for (let k = 0; k < 10; k++) { const t = k / 10 * Math.PI * 2, x = a + Math.cos(t) * .8, y = b + Math.sin(t) * .8; w.box(x - .17, y - .17, z, x + .17, y + .17, z + 3 + k % 3, "#9a9088"); }
@@ -694,14 +734,15 @@
   /* ---------- the telegraph, the wind pump ---------- */
   function telePole(w, a, b, z) { w.box(a - .1, b - .1, z, a + .1, b + .1, z + 74, "#8b7763"); for (const zz of [62, 69]) { w.box(a - .07, b - .75, z + zz, a + .07, b + .75, z + zz + 1.8, "#7a6654"); for (const q of [-.68, -.34, .26, .6]) w.box(a - .04, b + q, z + zz + 1.8, a + .04, b + q + .09, z + zz + 4, "#cfe0e0"); } w.shadow(a - .1, b - .1, a + .1, b + .1, 40, z, 1); }
   function wire(w, a0, b0, z0, a1, b1, z1, sag, NIGHT) { const ops = [], n = 12, pt = t => P(a0 + (a1 - a0) * t, b0 + (b1 - b0) * t, z0 + (z1 - z0) * t - sag * 4 * t * (1 - t)); for (let k = 0; k < n; k++) ops.push(["l", ...pt(k / n), ...pt((k + 1) / n), NIGHT ? "#5a5478" : "#54464a", .7, null, .85]); w.raw(ops, Math.min(a0, a1), Math.min(b0, b1) - .01, Math.min(z0, z1) - sag, Math.max(a0, a1), Math.max(b0, b1) + .01, Math.max(z0, z1)); }
-  function windPump(w, a, b, z) {
+  function windPump(w, a, b, z, still) {
     const ops = [], H = 92, R = 1, q = zz => R - .78 * zz / H, c = K.lit("#a8957f", [0, 1, 0]), c2 = K.lit("#8d7a67", [1, 0, 0]), L = (sa, sb, z0, ta, tb, z1, col, wd) => ops.push(["l", ...P(a + sa * q(z0), b + sb * q(z0), z + z0), ...P(a + ta * q(z1), b + tb * q(z1), z + z1), col, wd, null, null]);
     for (const [p, r] of [[[-1, -1], [1, -1]], [[-1, -1], [-1, 1]], [[1, -1], [1, 1]], [[-1, 1], [1, 1]]]) { for (const zz of [0, 26, 50, 72]) { const e = Math.min(H, zz + 24); L(...p, zz, ...r, e, c2, 1); L(...r, zz, ...p, e, c2, 1); L(...p, e, ...r, e, c2, 1.5); } }
     for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) L(x, y, 0, x, y, H, x + y > 0 ? c : c2, 2.4);
     BX(ops, a - .3, b - .3, z + H, a + .3, b + .3, z + H + 2, "#8d7965"); BX(ops, a - .06, b - .8, z + H + 6, a + .06, b + .3, z + H + 8, "#6a5c5c"); BX(ops, a - .05, b - 1.7, z + H + 2, a + .05, b - .8, z + H + 13, "#b8604a");
     // the wheel looks down the street: blades with gaps between them
-    const zc = z + H + 7, r = 20, at = b + .36, pt = (t, d) => P(a + Math.cos(t) * d / 16, at, zc + Math.sin(t) * d); for (let k = 0; k < 14; k++) { const t = k / 14 * Math.PI * 2; ops.push(["p", [...pt(t - .05, 5), ...pt(t + .1, 5), ...pt(t + .17, r), ...pt(t - .15, r)], K.lit(k % 2 ? "#e6ddd0" : "#cfc5b8", [0, 1, 0]), null, 0]); } for (let k = 0; k < 14; k++) { const t = k / 14 * Math.PI * 2; ops.push(["l", ...pt(t, 13), ...pt(t + Math.PI / 7, 13), K.lit("#7e6f68", [0, 1, 0]), .9, null, null]); } BX(ops, a - .12, at - .05, zc - 2, a + .12, at + .1, zc + 2, "#7a4a3e");
+    const zc = z + H + 7, r = 20, at = b + .36, pt = (t, d) => P(a + Math.cos(t) * d / 16, at, zc + Math.sin(t) * d); if (!still) { for (let k = 0; k < 14; k++) { const t = k / 14 * Math.PI * 2; ops.push(["p", [...pt(t - .05, 5), ...pt(t + .1, 5), ...pt(t + .17, r), ...pt(t - .15, r)], K.lit(k % 2 ? "#e6ddd0" : "#cfc5b8", [0, 1, 0]), null, 0]); } for (let k = 0; k < 14; k++) { const t = k / 14 * Math.PI * 2; ops.push(["l", ...pt(t, 13), ...pt(t + Math.PI / 7, 13), K.lit("#7e6f68", [0, 1, 0]), .9, null, null]); } BX(ops, a - .12, at - .05, zc - 2, a + .12, at + .1, zc + 2, "#7a4a3e"); }
     w.raw(ops, a - 1.05, b - 1.05, z, a + 1.05, b + 1.05, zc + r); w.shadow(a - .9, b - .9, a + .9, b + .9, 40, z, 1);
+    return {at: P(a, at, zc), r, light: K.lit("#e6ddd0", [0, 1, 0]), dark: K.lit("#cfc5b8", [0, 1, 0]), rim: K.lit("#7e6f68", [0, 1, 0]), hub: K.lit("#7a4a3e", [0, 1, 0])};
   }
 
   /* ---------- the railway: engine, tender, wagon, coach; all heading down-left (+j) ---------- */
@@ -724,13 +765,21 @@
   function coach(w, a, b, z, NIGHT) { const C = "#3f6f86", T2 = "#efe3cc", g = NIGHT ? "!#ffd8ac" : "#cfe0e2", L = 6, wn = []; for (let k = 0; k < 6; k++) wn.push([b - L + .55 + k * .86, z + 17, b - L + 1.1 + k * .86, z + 26, T2], [b - L + .61 + k * .86, z + 17.8, b - L + 1.04 + k * .86, z + 25.2, g]);
     w.box(a - .55, b - L - .3, z + 5, a + .55, b + .1, z + 7.6, "#3a3238"); w.box(a - .66, b - L, z + 7.6, a + .66, b - .4, z + 31, C, {deco: {right: [[b - L, z + 14, b - .4, z + 15, T2], [b - L, z + 28.4, b - .4, z + 29.4, T2], ...wn], front: [[a - .28, z + 8, a + .28, z + 27, "#2f5668"], [a - .2, z + 17, a + .2, z + 25, g]]}}); w.box(a - .76, b - L - .2, z + 31, a + .76, b, z + 33, "#d9cdb8"); w.box(a - .48, b - L, z + 33, a + .48, b - .2, z + 35.6, "#c4b8a4"); for (const q of [-.66, .58]) w.box(a + q, b - .12, z + 7.6, a + q + .08, b - .04, z + 31, "#3a3238"); w.box(a - .66, b - .1, z + 16, a + .66, b - .04, z + 17, "#3a3238");
     for (const q of [-5.2, -4.2, -1.6, -.7]) wheel(w, "j", a + .67, b + q, z + .5, 3.6, "#8a7a74", 4); if (NIGHT) { w.halo(a + .7, b - 3, z + 21, 46, WARM, .45); w.pool(a + 1.8, b - 3, z, 70, WARM, .35); } w.shadow(a - .6, b - L, a + .6, b, 26, z, .7); }
+  /* the tunnel's mouth in the rock: a dark way in, steps of stone round it; the near post and the beam stand before the train */
+  function tunnelBack(w, a, j, z, NIGHT) {
+    const D = "!" + (NIGHT ? "#0e0a12" : "#241519"), D2 = "!" + (NIGHT ? "#191120" : "#3a2226");
+    w.box(a - 1.5, j + .01, z, a + 1.5, j + .03, z + 60, D, {deco: {front: [[a - 1.5, z, a - 1.05, z + 60, D2]]}});
+    for (let k = 0; k < 6; k++) w.box(a - 1.95 - (k % 2) * .12, j + .01, z + k * 11, a - 1.45, j + .5, z + k * 11 + 11, ["#a8877a", "#b8968a", "#9c7a70"][k % 3]);
+  }
+  function tunnelFront(w, a, j, z) {
+    for (let k = 0; k < 6; k++) w.box(a + 1.45, j + .01, z + k * 11, a + 1.95 + (k % 2) * .12, j + .5, z + k * 11 + 11, ["#b8968a", "#a8877a", "#9c7a70"][k % 3]);
+    w.box(a - 2.2, j + .01, z + 60, a + 2.2, j + .62, z + 69, "#b8968a"); w.box(a - .42, j + .01, z + 58, a + .42, j + .76, z + 72, "#c9a89a");
+  }
   function steam(w, a, b, z, k, s, NIGHT) { const r = Pr.rnd("steam" + k); for (let q = 0; q < 9; q++) { const t = q / 8, d = (.2 + t * .6) * s, x = a - t * t * 1.5 * s + (r() - .5) * .3 * s, y = b - t * t * 1.9 * s + (r() - .5) * .3 * s, zz = z + t * 36 * s; w.box(x - d, y - d, zz, x + d, y + d, zz + (6 + t * 7) * s, NIGHT ? K.shade("#e6d4cc", .92 - t * .22) : "#fdf8f2", {opacity: .78 - t * .6, noStroke: true}); } if (NIGHT) { w.halo(a, b, z + 6, 34 * s, "#ffb27a", .55); w.halo(a - .4, b - .6, z + 22 * s, 40 * s, "#ffcaa0", .28); } }
   function stopBlock(w, a, b, z) { for (const q of [-.6, .42]) { w.box(a, b + q, z, a + .2, b + q + .18, z + 12, POST); w.box(a + .2, b + q, z, a + .75, b + q + .18, z + 5, POST); } w.box(a - .16, b - .8, z + 5.6, a, b + .8, z + 10.6, "#a83f34", {deco: {right: [[b - .8, z + 5.6, b - .4, z + 10.6, "#efe3cc"], [b + .4, z + 5.6, b + .8, z + 10.6, "#efe3cc"]]}}); }
-  function spring(w, c, j, z, NIGHT) {   // a cave mouth in the rock's foot, in steps, the creek running out of it
+  function spring(w, c, j, z, NIGHT) {   // a cave mouth in the rock's foot, in steps, dry
     const D = "!" + (NIGHT ? "#120c16" : "#2c1a1e"), D2 = "!" + (NIGHT ? "#1c1220" : "#452626");
     for (const [q, h0, h1] of [[1.75, 0, 17], [1.45, 17, 24], [1, 24, 29]]) w.box(c - q, j + .01, z + h0, c + q, j + .05, z + h1, D, {deco: {front: [[c - q, z + h0, c - q + .3, z + h1, D2]]}});
-    w.box(c - 1.7, j + .06, z + .2, c + 1.7, j + .1, z + 4.6, NIGHT ? "#5a9ab8" : "#6cc0d2", {deco: {front: [[c - 1.2, z + 1, c - .9, z + 4.6, "#c8ecf0"], [c - .2, z + 1, c, z + 4.6, "#c8ecf0"], [c + .8, z + 1, c + 1.1, z + 4.6, "#c8ecf0"]]}});
-    for (let k = 0; k < 9; k++) w.box(c - 1.7 + k * .38, j + .12, z + .1, c - 1.42 + k * .38, j + .3 + (k * 7 % 3) * .12, z + .9, NIGHT ? "#9cc4dc" : "#eefafa");
     for (const [u, v, q, h] of [[-2.15, .1, .4, 15], [-2.35, .6, .3, 8], [1.85, .1, .45, 12], [2.1, .7, .32, 7]]) w.box(c + u - q * .5, j + v, z, c + u + q, j + v + q * 1.3, z + h, "#c4694a", {deco: {top: [[c + u - q * .3, j + v + .06, c + u + q * .8, j + v + q, "#d98a63"]]}});
   }
   function bufferStop(w, a, b, z) { for (const q of [-.5, .36]) { w.box(a + q, b - .16, z, a + q + .14, b + .1, z + 13, POST); w.box(a + q, b + .1, z, a + q + .14, b + .9, z + 5, POST); } w.box(a - .75, b - .3, z + 8, a + .75, b - .16, z + 13, "#a83f34", {deco: {front: [[a - .3, z + 8, a + .3, z + 13, "#efe3cc"]]}}); }
@@ -812,6 +861,12 @@
   function saguaro(w, a, b, z, H, r) { const c = ["#5d8c62", "#66966a", "#55845c"][Math.floor(r() * 3)], q = .2, rib = (x0, x1, z0, z1) => { const o = []; for (let x = x0 + .09; x < x1 - .04; x += .13) o.push([x, z0, x + .045, z1, K.shade(c, .8)]); return o; }, B = (a0, b0, z0, a1, b1, z1) => w.box(a0, b0, z0, a1, b1, z1, c, {deco: {front: rib(a0, a1, z0, z1), right: rib(b0, b1, z0, z1)}});
     B(a - q, b - q, z, a + q, b + q, z + H); w.box(a - .13, b - .13, z + H, a + .13, b + .13, z + H + 2, K.tint(c, .12)); const arm = (s, ax, h0, h1) => { const e = .62; if (ax) { B(s > 0 ? a + q : a - e, b - .12, z + h0, s > 0 ? a + e : a - q, b + .12, z + h0 + 4.4); B(a + s * e - (s > 0 ? .02 : .24), b - .13, z + h0, a + s * e + (s > 0 ? .24 : .02), b + .13, z + h1); } else { B(a - .12, s > 0 ? b + q : b - e, z + h0, a + .12, s > 0 ? b + e : b - q, z + h0 + 4.4); B(a - .13, b + s * e - (s > 0 ? .02 : .24), z + h0, a + .13, b + s * e + (s > 0 ? .24 : .02), z + h1); } };
     if (H > 26) { const x = r() < .5; arm(1, x, H * .36, H * (.62 + r() * .18)); arm(-1, x, H * .5, H * (.76 + r() * .14)); } if (r() < .5) w.box(a - .06, b - .06, z + H + 2, a + .06, b + .06, z + H + 3.6, "#f4b0b8"); w.shadow(a - q, b - q, a + q, b + q, H, z, .9); }
+  function joshua(w, a, b, z, H, r) {   // a crooked trunk, a few arms, each with a mop of spiky leaves
+    const c = "#8d7256", G = ["#7d9468", "#88a072", "#6f875d"], tuft = (x, y, zz, q) => { const col = G[Math.floor(r() * 3)]; w.box(x - q, y - q * .6, zz + 1, x + q, y + q * .6, zz + 5.5, col); w.box(x - q * .6, y - q, zz + 1, x + q * .6, y + q, zz + 5.5, col); w.box(x - q * .62, y - q * .62, zz + 5.5, x + q * .62, y + q * .62, zz + 10, K.tint(col, .1)); w.box(x - q * .2, y - q * .2, zz + 10, x + q * .2, y + q * .2, zz + 13, K.tint(col, .2)); };
+    w.box(a - .15, b - .15, z, a + .15, b + .15, z + H * .5, c); w.box(a - .09, b - .11, z + H * .5, a + .15, b + .13, z + H * .8, K.tint(c, .06)); tuft(a + .03, b, z + H * .8, .36);
+    for (const [u, v, h0, h1] of [[.62, .04, .4, .62], [-.58, -.05, .5, .74], [.05, .58, .34, .5]]) { w.box(Math.min(a, a + u) - .07, Math.min(b, b + v) - .07, z + H * h0, Math.max(a, a + u) + .07, Math.max(b, b + v) + .07, z + H * h0 + 3.6, c); w.box(a + u - .09, b + v - .09, z + H * h0, a + u + .09, b + v + .09, z + H * h1, c); tuft(a + u, b + v, z + H * h1, .3); }
+    w.shadow(a - .16, b - .16, a + .16, b + .16, H, z, 1);
+  }
   function prickly(ops, a, b, z, r) { const c = ["#7a9c68", "#6e9262"][Math.floor(r() * 2)], pad = (x, y, zz, wd, h, i) => { i ? BX(ops, x - wd, y - .07, zz, x + wd, y + .07, zz + h, c) : BX(ops, x - .07, y - wd, zz, x + .07, y + wd, zz + h, c); }; pad(a - .28, b - .1, z, .2, 7, 1); pad(a - .4, b - .12, z + 7, .17, 6, 1); pad(a + .12, b - .05, z, .24, 9, 1); pad(a + .02, b, z + 9, .18, 7, 1); pad(a + .3, b, z + 8, .17, 6.4, 1); pad(a + .1, b + .3, z, .2, 6.6, 0); BX(ops, a + .26, b - .05, z + 14.4, a + .36, b + .05, z + 16, "#e8788a"); BX(ops, a - .44, b - .15, z + 13, a - .34, b - .06, z + 14.4, "#e8788a"); }
   function barrelCactus(ops, a, b, z, r) { const s = .2 + r() * .08, h = 8 + r() * 4, c = "#5f9068", d = []; for (let x = -s + .05; x < s; x += .12) d.push(x); BX(ops, a - s * .8, b - s * .8, z, a + s * .8, b + s * .8, z + h, c); BX(ops, a - s, b - s, z + 1.4, a + s, b + s, z + h - 1.6, c, {deco: {front: d.map(x => [a + x, z + 1.4, a + x + .04, z + h - 1.6, K.shade(c, .76)]), right: d.map(x => [b + x, z + 1.4, b + x + .04, z + h - 1.6, K.shade(c, .76)])}}); BX(ops, a - .1, b - .1, z + h, a + .1, b + .1, z + h + 1.4, "#ee8a94"); }
   function agave(ops, a, b, z, s, r) { const n = 11, off = r() * 6, c = ["#93b0a2", "#86a698", "#a2bbaa"][Math.floor(r() * 3)], L = []; for (let k = 0; k < n; k++) { const t = off + k / n * Math.PI * 2, l = (.55 + (k % 2) * .2) * s; L.push([Math.cos(t), Math.sin(t), l, (k % 2 ? 6 : 11) * s, k]); } L.sort((p, q) => p[0] + p[1] - q[0] - q[1]); for (const [u, v, l, h, k] of L) { const w = .11 * s, x = -v, y = u; ops.push(["p", [...P(a + x * w, b + y * w, z), ...P(a + u * l * .5 + x * w, b + v * l * .5 + y * w, z + h * .8), ...P(a + u * l, b + v * l, z + h), ...P(a + u * l * .5 - x * w, b + v * l * .5 - y * w, z + h * .8), ...P(a - x * w, b - y * w, z)], K.lit(k % 2 ? c : K.shade(c, .84), [.3, .3, .8]), null, .2]); } }
@@ -939,12 +994,6 @@
   }
 
   /* where a fall lands in a lake: foam heaped round it, rings running out, a glow of spray */
-  function splash(W, a, b, z, NIGHT, wet) {
-    const r = Pr.rnd("splash"), c = NIGHT ? ["!#9fb8dc", "!#c4d8f0"] : ["!#e4f5ff", "!#ffffff"];
-    for (let k = 0; k < 34; k++) { const t = r() * Math.PI * 2, d = .3 + r() * 1.25, u = a + Math.cos(t) * d * 1.15, v = b + Math.sin(t) * d * .8, q = .1 + r() * .16, hh = (1.5 - d) * 5 * r() + .8; W.box(u - q, v - q, z, u + q, v + q, z + Math.max(.6, hh), c[k % 2]); }
-    for (const R of [1.9, 2.5]) for (let k = 0; k < 26; k++) { if (r() < .4) continue; const t = k / 26 * Math.PI * 2; if (![-.2, .2].every(q => wet(a + Math.cos(t) * R + q, b + Math.sin(t) * R * .8))) continue; W.box(a + Math.cos(t) * R - .16, b + Math.sin(t) * R * .8 - .05, z, a + Math.cos(t) * R + .16, b + Math.sin(t) * R * .8 + .05, z + .2, NIGHT ? "!#6a94c8" : "!#bfe6ff"); }
-    W.halo(a, b, z + 10, NIGHT ? 58 : 40, "#cfeaff", NIGHT ? .55 : .4);
-  }
   /* a hot-air balloon drifting beside the island, a passenger waving; its burner glows at night */
   function balloon(bi, bj, bz, NIGHT, W) {
     const bal = new K.World(), cols = ["#e0473a", "#fff1dc", "#e0473a", "#fff1dc"];

@@ -259,10 +259,10 @@ func atlasObjects(_ a: Any?) -> [ArtObject] {
 }
 
 /// A box on the floor plan that hides what stands behind it (the painter's rule, in tiles).
-public struct Box { public var i0: CGFloat, j0: CGFloat, i1: CGFloat, j1: CGFloat, key: CGFloat }
+public struct Box { public var i0: CGFloat, j0: CGFloat, i1: CGFloat, j1: CGFloat, key: CGFloat, id: String? = nil }
 
 func boxes(_ a: Any?) -> [Box] {
-    ((a as? [[String: Any]]) ?? []).map { b in Box(i0: num(b["i0"]), j0: num(b["j0"]), i1: num(b["i1"]), j1: num(b["j1"]), key: num(b["key"])) }
+    ((a as? [[String: Any]]) ?? []).map { b in Box(i0: num(b["i0"]), j0: num(b["j0"]), i1: num(b["i1"]), j1: num(b["j1"]), key: num(b["key"]), id: b["id"] as? String) }
 }
 
 /// Draw order for someone standing at tile (i, j): in front of every box they are in front of. A box counts when they
@@ -362,6 +362,8 @@ public struct CampusArt {
         public var cartRun: [(i: CGFloat, j: CGFloat, z: CGFloat)]
     }
     public var mine: Mine? = nil
+    /// what the app moves on this island (CampusMotion.swift)
+    var motion = MotionArt()
     /// the plaza fountain's jets, each from where it leaves the column to where it lands (art units), and the roof vents
     /// that steam (the food truck's: where, and the object it sits on)
     /// (`fall`: the two ends of the lip where the brook runs off the edge)
@@ -407,6 +409,7 @@ public struct CampusArt {
             list.compactMap { b in let v = b.map(num); return v.count >= 5 ? (CGRect(x: v[0], y: v[1], width: v[2] - v[0], height: v[3] - v[1]), v[4], v.count > 5 ? v[5] : 0) : nil }
         }
         fall = ((d["fall"] as? [Any]) ?? []).map(point)
+        motion = MotionArt(d["motion"] as? [String: Any] ?? [:])
         jets = ((d["jets"] as? [[Any]]) ?? []).map { $0.map(point) }
         vents = ((d["vents"] as? [[String: Any]]) ?? []).map { (point($0["at"]), $0["on"] as? String ?? "") }
         ducks = Dictionary(((d["ducks"] as? [[String: Any]]) ?? []).compactMap { e in (e["id"] as? String).map { ($0, num(e["r"])) } },

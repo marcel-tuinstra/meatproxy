@@ -21,6 +21,12 @@ public enum CampusPlay {
         return (p, vx > 0)
     }
 
+    /// Vultures on the warm air: slow rings to one side of the sky's middle, the rings themselves drifting a little.
+    public static func soar(_ t: Double) -> (p: CGPoint, right: Bool) {
+        let th = 2 * .pi * t / 24
+        return (CGPoint(x: -250 + 40 * sin(t * 0.05) + 120 * cos(th), y: 210 + 52 * sin(th)), -sin(th) > 0)
+    }
+
     /// How high the flocks fly their rounds (model units): the height of the sky's middle they circle.
     public static let flockHeight: CGFloat = 150
 

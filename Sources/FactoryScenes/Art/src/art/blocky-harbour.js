@@ -388,11 +388,13 @@
     for (const [a, b, v] of [[48, 66.4, "NW"], [47.2, 67.4, "NW"]]) if (onSand(a, b)) spot("ducks", a, b, h(a, b), v);
     // gulls, over the water only
     for (const [k, [x, y, z, up]] of [[704, 884, 60, 1], [660, 912, 54, 0], [640, 850, 66, 0], [210, 1180, 70, 1], [1610, 960, 70, 0]].entries()) { const [a, b] = at(x, y + z * 1.08); obj(w => Pr.flyer(w, a, b, z, {up, col: "#fbfaf6", tip: "#4a4460"}), {layer: 2, id: "flyer:" + k}); }
+    // and three parrots out of the jungle
+    for (const [k, [x, y, z, up, c, d]] of [[420, 430, 90, 1, "#e0473a", "#3f8fd0"], [452, 452, 84, 0, "#3f9d47", "#e0573f"], [396, 460, 96, 1, "#3f8fd0", "#e0473a"]].entries()) { const [a, b] = at(x, y + z * 1.08); obj(w => Pr.flyer(w, a, b, z, {up, col: c, tip: d}), {layer: 2, id: "flyer:p" + k}); }
 
     /* ---------- the air: a balloon over the jungle ---------- */
     const far = [], BAL = [79.6, 33, 176];
     far.push([balloon(...BAL, NIGHT, W), 2, 1, "balloon"]);
-    if (waiting > 0) far.push([beam(LT.lamp, NIGHT), 2, 1, "beam"]);
+    if (waiting > 0) far.push([beam(LT.lamp, NIGHT), 2, 1, "beam"]);   // (the app turns its own; this one is for a still picture)
 
     /* ---------- depth ---------- */
     const order = K.sortItems(objs), behind = objs.__behind, keyOf = new Map(), idx = new Map(objs.map((o, k) => [o, k]));
@@ -417,11 +419,22 @@
     const out = objs.map(it => ({ops: it.ops, key: keyOf.get(it) + (it.layer === 2 ? 300 : 0), id: it.id || null, alpha: it.alpha}));
     for (const [k, ops] of bunches) out.push({ops, key: +k.split(",")[0] * 2 + 2.6, id: "jungle:" + k, alpha: undefined});
     far.forEach(([ops, layer, alpha, id], k) => out.push({ops, key: 500 + k, id, alpha}));
+    // what the app moves (campus-motion.js)
+    let motion = null;
+    if (opts.motion) {
+      out.push(...CampusMotion.swimmers(["fish", "dolphin"], NIGHT));
+      const wets = [[], [], []]; m.each((i, j, t, mt) => { if (t === "water" && !SPAN.has(i + "," + j)) wets[mt.hi || 0].push([i, j]); });
+      const F1 = [P(FALL.i0, FALL.j, FALL.z), P(FALL.i1, FALL.j, FALL.z)], F2 = [P(FALL2.i0, FALL2.j, FALL2.z), P(FALL2.i1, FALL2.j, FALL2.z)];
+      motion = {sea: CampusMotion.seaMap({X0, Y0, XN, YN, isLand}, -2.6), flows: [CampusMotion.flowMap(wets[0], (i, j) => !isLand(i + 1, j) || !isLand(i, j + 1), -2.45, h), CampusMotion.flowMap(wets[1], (i, j) => j === FALL.j - 1, FALL.z, h), CampusMotion.flowMap(wets[2], (i, j) => j === FALL2.j - 1, FALL2.z, h)].filter(Boolean),
+        falls: [{a: F2[0], b: F2[1], drop: (FALL2.z - FALL.z) * 1.08, on: "cascade:high", out: 5.6}, {a: F1[0], b: F1[1], drop: (FALL.z + 2.4) * 1.08, on: "cascade", out: 8}],
+        fires: [{at: P(...FR, zf + 12), on: "campfire", r: 1}],
+        jumps: {fish: [[...at(560, 960), -2.6], [...at(700, 1030), -2.6], [...at(930, 930), -2.6], [...at(860, 1090), -2.6]], dolphin: [[...at(120, 1130), -2.6], [...at(760, 1220), -2.6], [...at(1630, 900), -2.6]]}};
+    }
 
     /* ---------- the two framings: home (the bay; the island runs out of the picture) and world (the whole island) ---------- */
     const home = [HOME[0] - HOME[2] / 2, HOME[1] - HOME[2] / 1.37 / 2, HOME[0] + HOME[2] / 2, HOME[1] + HOME[2] / 1.37 / 2], world = [-1560, 20, 1560, 1960];
     return {P, parts: {island: home, sea: SEA, world, under: W.under, base: W.base, water: W.water, shadows: W.shadowP, light: [...W.pools, ...W.halos], objs: out, boxes, topParts, hits, racks, rackPanels, beacon, labels, storeys, towers, footprints, grounds, streams, lanes: LANES, npcs, rackSpots,
-      fountain: P(100.4, 78.2, zl + 18), lamp: LT.lamp, burner: P(BAL[0], BAL[1], BAL[2] - 21), jets, fall: [P(FALL.i0, FALL.j, FALL.z), P(FALL.i1, FALL.j, FALL.z)], cascade: [P(FALL.i0, FALL.j, FALL.z), P(FALL.i1, FALL.j, FALL.z)], vents, cars, ducks, walk, view: home, mine}};
+      fountain: P(100.4, 78.2, zl + 18), lamp: LT.lamp, burner: P(BAL[0], BAL[1], BAL[2] - 21), jets, fall: [P(FALL.i0, FALL.j, FALL.z), P(FALL.i1, FALL.j, FALL.z)], cascade: [P(FALL.i0, FALL.j, FALL.z), P(FALL.i1, FALL.j, FALL.z)], vents, cars, ducks, walk, view: home, mine, motion}};
   }
 
   /* ---------- the sea ---------- */

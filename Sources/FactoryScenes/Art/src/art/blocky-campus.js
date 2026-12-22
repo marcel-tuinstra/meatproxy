@@ -419,9 +419,12 @@
 
     /* ---------- the view: the island and the towers, for the camera ---------- */
     const tall = objs.filter(o => (o.id || "").startsWith("building:")).flatMap(o => o.ops);
+    // what the app moves (campus-motion.js): the pond runs into the brook and off the edge; blossom drifts off the cherries
+    const motion = opts.motion ? {flows: [CampusMotion.flowMap(waterT.filter(([i, j]) => !(i >= 14 && i < 17 && j >= 35 && j < 37) && !(i >= 16 && i < 22 && j >= 34 && j < 37)), (i, j) => j === FALL.j - 1, -2.4)],
+      petals: [[4.8, 30.6], [7.8, 33.2], [25.2, 39.4], [25.2, 14.6], [50.4, 41.8], [49.4, 5.6]].map(([a, b]) => P(a, b, h(a, b) + 34)), bulbs: [[36.4, 27.4], [47.6, 27.4], [47.6, 38.4], [36.4, 38.4]].map(([a, b], k, q) => [P(a, b, zp + 60), P(...q[(k + 1) % 4], zp + 60)])} : null;
     const view = K.opsBounds([...W.under, ...W.base, ...tall], 16), island = K.opsBounds([...W.base, ...tall], 4);
     return {P, parts: {island,under: W.under, base: W.base, water: W.water, shadows: W.shadowP, light: [...W.pools, ...W.halos], objs: out, boxes, topParts, hits, racks, rackPanels, beacon, labels, storeys, towers, footprints, streams, lanes: LANES, npcs, rackSpots,
-      fountain: P(ci, cj, zp + 20), burner: P(BAL[0], BAL[1], BAL[2] - 21), jets, fall: [P(FALL.i0, FALL.j, -2), P(FALL.i1, FALL.j, -2)], vents, cars, ducks, walk, view: [view[0], view[1] - 20, view[2], view[3]], mine}};
+      fountain: P(ci, cj, zp + 20), burner: P(BAL[0], BAL[1], BAL[2] - 21), jets, fall: [P(FALL.i0, FALL.j, -2), P(FALL.i1, FALL.j, -2)], vents, cars, ducks, walk, view: [view[0], view[1] - 20, view[2], view[3]], mine, motion}};
   }
 
   /* ---------- the Server room (A5): a low pavilion; racks right behind the glass front, a lamp on a bracket ---------- */
@@ -492,7 +495,7 @@
     // whole in front of everyone in the plaza, across their faces, the far sides too)
     const top = zp + 60;
     for (const [a, b] of posts) obj(w => { w.box(a - .07, b - .07, zp, a + .07, b + .07, top + 1, "#2a2433"); w.box(a - .14, b - .14, top + 1, a + .14, b + .14, top + 2.4, "#2a2433"); });
-    const bulbs = ["#ffd04a", "#ff6a8a", "#7cdcff", "#9cff8a", "#ffb070"];
+    const bulbs = ["#fff0e0", "#ff6a8a", "#7cdcff", "#9cff8a", "#c9a8ff"];
     for (let e = 0; e < 4; e++) {
       const [a0, b0] = posts[e], [a1, b1] = posts[(e + 1) % 4], n = 18;
       for (let k = 0; k < n; k++) obj(w => {

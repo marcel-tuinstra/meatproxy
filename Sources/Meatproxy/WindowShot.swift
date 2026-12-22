@@ -208,7 +208,7 @@ enum WindowShot {
         }
         if let hudImage = hud.cgImage { ctx.draw(hudImage, in: CGRect(x: 0, y: 0, width: w, height: h)) }
         if let img = ctx.makeImage() { try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: out) }
-        print("Wrote \(out.path) scene \(type(of: scene)) \(Int(scene.size.width))x\(Int(scene.size.height)) camera \(cam.xScale)")
+        print("Wrote \(out.path) scene \(type(of: scene)) \(Int(scene.size.width))x\(Int(scene.size.height)) camera \(cam.xScale)\((scene as? CampusScene).map { " at \(Int($0.framesPerSecond.rounded())) frames a second" } ?? "")")
         if quit { NSApp.terminate(nil) }
     }
 

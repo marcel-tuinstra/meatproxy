@@ -1,7 +1,7 @@
 import CoreGraphics
 
-/// Which island the work stands on (Settings): the floating town, a harbour village round a lagoon, or a frontier town at
-/// the foot of the mesas. The same buildings, people and signals; its own drawing (Art/src/art/blocky-campus.js,
+/// Which island the work stands on (Settings): the floating town, a harbour village round a lagoon, or a frontier town in
+/// the desert, at the foot of the mesas. The same buildings, people and signals; its own drawing (Art/src/art/blocky-campus.js,
 /// blocky-harbour.js, blocky-western.js), roads, sky and words.
 public enum IslandTheme: String, CaseIterable, Identifiable, Sendable {
     case town, harbour, western
@@ -13,7 +13,7 @@ public enum IslandTheme: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .town: "The plaza with its fountain, high in the sky"
         case .harbour: "Beach huts, a lagoon and a lighthouse that shines when something waits for you"
-        case .western: "A main street under the mesas; what waits for you hangs on the wanted board"
+        case .western: "A main street in the desert, under the mesas; what waits for you hangs on the wanted board"
         }
     }
     /// what counts what waits for you, in a sentence
@@ -32,7 +32,7 @@ public enum IslandTheme: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .town: "The brook from the duck pond runs off the edge here"
         case .harbour: "It comes out of the mountain and runs on to the lagoon"
-        case .western: "The creek runs off the edge of the mesa here, into the sea"
+        case .western: "The wash is dry: it has not run for years"
         }
     }
 }

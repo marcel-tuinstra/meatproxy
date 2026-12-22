@@ -33,7 +33,7 @@ public final class CampusScene: WorldScene {
     var overlays: [String: SKNode] = [:]
     var storeys: [(storey: CampusArt.Storey, project: String)] = []
     private(set) var walkers: [String: Walker] = [:]
-    private var skyNode: SKSpriteNode?
+    var skyNode: SKSpriteNode?
     var starNode: SKSpriteNode?
     var moonNode: SKNode?
     /// the campus as painted: by day or by moonlight (A8); a dusk that crosses over asks for the other paint
@@ -54,7 +54,7 @@ public final class CampusScene: WorldScene {
     /// the towers' life (D62): windows that light up now and then, the antenna lamps, the chimneys of factories
     var windowLights: [(node: SKShapeNode, phase: Double, period: Double, peak: CGFloat, factory: String?)] = []
     private var antennaLamps: [(dot: SKShapeNode, glow: SKSpriteNode, phase: Double)] = []
-    private var chimneys: [SKEmitterNode] = []
+    var chimneys: [SKEmitterNode] = []
     /// the poofs of floors that just left (D82): its children carry their own z, over the towers
     private let poofLayer = SKNode()
     /// the campus's own people (D84) on the move (5 Dec): where each is and what they do (CampusLocals), kept through a
@@ -130,6 +130,8 @@ public final class CampusScene: WorldScene {
     var life = CampusLife()
     /// the mine and its assay office (CampusMine.swift)
     var mine = MineLife()
+    /// what each island moves by itself: its sea, streams, wires, train (CampusMotion.swift)
+    var motion = MotionLife()
 
     // colours (D24, one grammar): selection and hover cyan, waiting yellow, down red
     static let cyan = SKColor(red: 0.31, green: 0.88, blue: 0.96, alpha: 1)
@@ -222,6 +224,7 @@ public final class CampusScene: WorldScene {
         addFountainWater()
         placeDevOpsNodes()
         placeMine()
+        placeMotion()
         // the whole island with sky around it (22 Dec: running out of the view, it felt cramped)
         setHome(art.island, fill: art.sea == nil ? 1.04 : 1)
         if moved { onFocus?(nil) }
@@ -433,11 +436,13 @@ public final class CampusScene: WorldScene {
                 // a flock on its round over the whole island (5 Dec: they only hung about where the art drew them),
                 // keeping its shape, each bird a little loose in it, beating and gliding, facing the way it flies;
                 // clicked, a swoop down and up again
-                let f = flocks[a.node.name ?? ""] ?? (0, .zero), round = CampusPlay.flock(t, f.n), g = poked(a.node.name)
+                let f = flocks[a.node.name ?? ""] ?? (0, .zero), g = poked(a.node.name)
+                // (the Wild West's first flock are vultures: slow rings on the warm air over one place, hardly a wingbeat)
+                let soars = art?.theme == .western && f.n == 0, round = soars ? CampusPlay.soar(t) : CampusPlay.flock(t, f.n)
                 let swoop = g.map { $0 < 1.4 ? CGFloat(sin(.pi * $0 / 1.4)) * 30 * u : 0 } ?? 0
                 let loose = CGPoint(x: CGFloat(sin(x * 0.7)) * 5 * u, y: CGFloat(sin(x * 1.1)) * 3 * u)
                 face(a.node, flipped: round.right, at: CGPoint(x: skyMiddle.x + round.p.x * u + f.at.x + loose.x, y: skyMiddle.y + round.p.y * u + f.at.y + loose.y - swoop))
-                a.node.yScale = CampusPlay.wings(x, beating: g.map { $0 < 1.6 } ?? false)
+                a.node.yScale = soars ? 1 - 0.12 * CGFloat(abs(sin(x * 0.9))) : CampusPlay.wings(x, beating: g.map { $0 < 1.6 } ?? false)
                 // drawn in its place in the sky (6 Dec: always on top, a flock flew across the towers' faces on the far
                 // half of its round and through heads and treetops on the near half): the tile under it at the round's
                 // height, sorted like everything that stands
@@ -935,7 +940,7 @@ public final class CampusScene: WorldScene {
     }
 
     /// A node at a depth in the campus to hold an emitter: sorted with the objects round it, like a building's overlay.
-    private func emitterHolder(z: CGFloat) -> SKNode {
+    func emitterHolder(z: CGFloat) -> SKNode {
         let n = SKNode(); n.zPosition = z; content.addChild(n); return n
     }
 
@@ -1179,15 +1184,19 @@ public final class CampusScene: WorldScene {
 
     public override func update(_ currentTime: TimeInterval) {
         let dt = lastTime == 0 ? 0 : min(0.1, (currentTime - lastTime) * WorldScene.timeScale); lastTime = currentTime
+        frames.append(currentTime); if frames.count > 120 { frames.removeFirst() }
         tick(dt)
     }
+    /// when the last frames came, for the window shots' log
+    private var frames: [TimeInterval] = []
+    public var framesPerSecond: Double { frames.count > 1 ? Double(frames.count - 1) / max(0.001, frames[frames.count - 1] - frames[0]) : 0 }
 
     func tick(_ dt: Double) {
         if !poofs.isEmpty { advancePoofs(dt) }
         if animationsEnabled {
             clock += dt
             town?.step(dt, walkers: walkers.values.map(\.pos), traffic: traffic)
-            moveAmbient(clock); placeLocals(at: clock); placeDevOps(at: clock, dt: dt); moveMine(clock); driveCars(dt)
+            moveAmbient(clock); placeLocals(at: clock); placeDevOps(at: clock, dt: dt); moveMine(clock); moveMotion(clock); driveCars(dt)
             // in a fixed order: who moves first decides who waits, so the walk is the same on every machine and run
             for w in walkers.values.sorted(by: { $0.key < $1.key }) {
                 if w.idle > 0 {
@@ -1216,6 +1225,7 @@ public final class CampusScene: WorldScene {
             }
         } else {
             for w in walkers.values { place(w) }
+            holdMotion()
         }
         tickStacks(dt)
         tickLife(dt)
