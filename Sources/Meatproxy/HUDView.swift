@@ -204,6 +204,8 @@ struct HUDView: View {
             }
             else if step == "life:demo" { model.controller.campus.demoLife() }
             else if step.hasPrefix("hour:"), let h = Double(step.dropFirst(5)) { model.controller.campus.setHour(h) }
+            // "island:<town|harbour|western>": Settings › General's Island
+            else if step.hasPrefix("island:"), let t = IslandTheme(rawValue: String(step.dropFirst(7))) { model.island = t }
             else if step == "layer:status" { model.setStatusLayer(true) }
             // "text:larger": Settings › General's Text size on Larger; "keys:off": single-key shortcuts off
             else if step == "text:larger" { model.textLarger = true }

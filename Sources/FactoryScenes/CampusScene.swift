@@ -148,8 +148,11 @@ public final class CampusScene: WorldScene {
 
     func apply(_ art: CampusArt, world: World, figures: [CastKey: Figure], npcFigures: [Figure?] = []) {
         let first = self.art == nil
+        // another island (Settings): nobody is where they were, and the camera starts over
+        let moved = !first && self.art?.theme != art.theme
+        if moved { town = nil; walkers = [:]; traffic = Traffic([]); pokes = [:]; focus = nil }
         // a floor whose project left goes with a poof, not in one frame (D82): what it looked like, before it is gone
-        let gone = leaving(for: world)
+        let gone = moved ? [] : leaving(for: world)
         self.art = art
         shownWorld = world
         content.removeAllChildren(); buildings = [:]; overlays = [:]; highlight = nil; focusMark = nil
@@ -164,6 +167,8 @@ public final class CampusScene: WorldScene {
             let st = SKSpriteNode(texture: Self.starTexture); st.zPosition = -998; st.blendMode = .add; cam.addChild(st); starNode = st
             sizeChanged()
         }
+        skyNode?.texture = art.sea == nil ? Self.skyTexture : nil
+        skyNode?.color = art.sea ?? .clear
         if let u = place(art.under, z: -510) { content.addChild(u) }
         if let g = place(art.ground, z: -500) { content.addChild(g) }
         var objectZ: [String: CGFloat] = [:]
@@ -210,16 +215,17 @@ public final class CampusScene: WorldScene {
         buildStacks(world)
         signHome = signs.map { $0.node.position }
         updateLife(world)
-        placeWalkers(figures, fresh: first)
+        placeWalkers(figures, fresh: first || moved)
         placeLocals(art, npcFigures)
         collectAmbient()
         collectCars(art)
         addFountainWater()
         placeDevOpsNodes()
         placeMine()
-        // the island fills the view and runs out of it (A4): its top with the towers, a little cropped at the sides
-        setHome(art.island.insetBy(dx: art.island.width * 0.07, dy: 0), fill: 0.96)
-        if first { cam.setScale(homeScale); cam.position = homeCenter }
+        // the whole island with sky around it (22 Dec: running out of the view, it felt cramped)
+        setHome(art.island, fill: art.sea == nil ? 1.04 : 1)
+        if moved { onFocus?(nil) }
+        if first || moved { cam.setScale(homeScale); cam.position = homeCenter }
         applyFocus(animated: false)
         tick(0)
         poof(gone)
@@ -795,8 +801,10 @@ public final class CampusScene: WorldScene {
 
     /// The fountain's warm glow, its own sprite so it can breathe (faster while something waits).
     private func addFountainGlow() {
-        guard let art else { return }
-        let g = glow(art.fountain, size: CGSize(width: 140, height: 77), color: Self.wait)
+        fountainGlow = nil
+        // a village's lamp is lit while something waits for you, and dark while nothing does
+        guard let art, art.theme == .town || waiting > 0 else { return }
+        let g = glow(art.lamp ?? art.fountain, size: art.lamp == nil ? CGSize(width: 140, height: 77) : CGSize(width: 90, height: 90), color: Self.wait)
         g.zPosition = 3001; g.alpha = 0.25
         content.addChild(g); fountainGlow = g
     }
@@ -875,7 +883,8 @@ public final class CampusScene: WorldScene {
     /// others), and the food truck's roof vent steaming. They pause with the chimneys.
     private func addFountainWater() {
         guard let art else { return }
-        let fz = content.childNode(withName: "fountain")?.zPosition ?? 0
+        // (the harbour's jets are the Server room's warm water, out of its pipes into the lagoon)
+        let fz = content.childNode(withName: art.theme == .harbour ? "pipe:1" : "fountain")?.zPosition ?? 0
         for jet in art.jets.prefix(2) where jet.count == 2 {
             let a = scenePoint(jet[0]), b = scenePoint(jet[1])
             let t: CGFloat = 0.6, g = 70 * px
@@ -893,6 +902,24 @@ public final class CampusScene: WorldScene {
             emitterHolder(z: fz + 0.05).addChild(e); e.advanceSimulationTime(1)
             chimneys.append(e)
         }
+        // the waterfall: drops that let go along the lip and gather speed, over the painted sheet
+        if art.fall.count == 2, art.theme == .town {
+            let a = scenePoint(art.fall[0]), b = scenePoint(art.fall[1]), z = content.childNode(withName: "waterfall")?.zPosition ?? fz
+            for k in 0..<5 {
+                let u = (CGFloat(k) + 0.5) / 5, e = SKEmitterNode()
+                e.particleTexture = Self.glowTexture
+                e.particleBirthRate = 16; e.particleLifetime = 1.7; e.particleLifetimeRange = 0.3
+                e.emissionAngle = -.pi / 2; e.particleSpeed = 14 * px; e.particleSpeedRange = 10 * px; e.yAcceleration = -120 * px
+                e.particlePositionRange = CGVector(dx: abs(b.x - a.x) / 5, dy: 0)
+                e.particleSize = CGSize(width: 3 * px, height: 4.6 * px); e.particleScaleRange = 0.5
+                e.particleColor = artNight ? SKColor(red: 0.6, green: 0.76, blue: 0.95, alpha: 1) : SKColor(red: 0.93, green: 0.98, blue: 1, alpha: 1)
+                e.particleColorBlendFactor = 1; e.particleAlpha = 0.95; e.particleAlphaSpeed = -0.5
+                e.position = CGPoint(x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u)
+                emitterHolder(z: z + 0.05).addChild(e); e.advanceSimulationTime(2)
+                chimneys.append(e)
+                explain(e, ("The waterfall", art.theme.waterfall))
+            }
+        }
         for v in art.vents {
             let e = Self.smoke(busy: false, px: px)
             // white puffs that stay together a little longer than a chimney's, rising more than drifting
@@ -903,7 +930,7 @@ public final class CampusScene: WorldScene {
             // just over what it sits on
             emitterHolder(z: (content.childNode(withName: v.on)?.zPosition ?? 3480) + 0.5).addChild(e); e.advanceSimulationTime(4)
             chimneys.append(e)
-            explain(e, ("Taco Byte", "The food truck is open: lunch on the plaza"))
+            explain(e, ("Taco Byte", art.theme.foodTruck))
         }
     }
 
@@ -942,14 +969,19 @@ public final class CampusScene: WorldScene {
         /// how long one of the campus's own people has held them up (then only the room on the ground counts)
         var localWait: Double = 0
         let speed: CGFloat
-        init(key: String, session: String, figure: Figure, slot: Int) {
+        init(key: String, session: String, figure: Figure, slot: Int, roads: WalkerRoads) {
             self.key = key; self.session = session; self.figure = figure
             rng = SeededRandom(key)
             speed = rng.range(0.95, 1.25)
-            arm = slot % CampusRoads.arms.count
-            path = []; pos = CampusRoads.arms[arm].outEnd
+            arm = slot % max(roads.ends.count, 1)
+            path = []; pos = roads.ends.isEmpty ? .zero : roads.ends[arm].outEnd
         }
     }
+
+    /// the lanes of the island that is up, and how high they lie
+    private var roads: WalkerRoads { art?.walk.roads ?? .town }
+    private func ringHeight(_ p: CGPoint) -> CGFloat { art?.walk.ownHeights == true ? roadHeight(p) : 0 }
+    private func roadHeight(_ p: CGPoint) -> CGFloat { art?.walk.roadHeight(p) ?? CampusRoads.height(p.x, p.y) }
 
     func placeWalkers(_ figures: [CastKey: Figure], fresh: Bool) {
         let list = figures.sorted { $0.key.key < $1.key.key }.prefix(Self.walkerCount)
@@ -958,7 +990,7 @@ public final class CampusScene: WorldScene {
         for (slot, entry) in list.enumerated() {
             let w: Walker
             if let old = walkers[entry.key.key] { w = old } else {
-                w = Walker(key: entry.key.key, session: entry.key.seed, figure: entry.value, slot: slot)
+                w = Walker(key: entry.key.key, session: entry.key.seed, figure: entry.value, slot: slot, roads: roads)
                 // already under way, somewhere along a trip: on the road from the very first frame, and never on top of
                 // someone already out there (a start closer than 0.8 tile is rolled again)
                 for _ in 0..<24 {
@@ -984,9 +1016,10 @@ public final class CampusScene: WorldScene {
     }
 
     private func newTrip(_ w: Walker) {
-        let n = CampusRoads.arms.count
-        let to = w.rng.next() < 0.75 ? (w.arm + 1 + Int(w.rng.next() * CGFloat(n - 1))) % n : w.arm
-        w.path = CampusRoads.trip(from: w.arm, to: to)
+        let roads = roads, n = roads.ends.count
+        guard n > 1 else { return }
+        let to = w.rng.next() < 0.75 || !roads.loops ? (w.arm + 1 + Int(w.rng.next() * CGFloat(n - 1))) % n : w.arm
+        w.path = roads.trip(from: w.arm, to: to)
         w.pos = w.path.removeFirst()
         w.arm = to
     }
@@ -1108,7 +1141,7 @@ public final class CampusScene: WorldScene {
     /// A walker's body as you see it, in scene points: about shoulder wide and head to feet (the sprite's box has an
     /// empty margin round the figure).
     func bodyRect(_ w: Walker) -> CGRect {
-        let foot = scenePoint(project(w.pos.x, w.pos.y, CampusRoads.height(w.pos.x, w.pos.y)))
+        let foot = scenePoint(project(w.pos.x, w.pos.y, roadHeight(w.pos)))
         return CGRect(x: foot.x - Self.body.width / 2 * px, y: foot.y, width: Self.body.width * px, height: Self.body.height * px)
     }
     /// The body's size on screen (art units).
@@ -1132,7 +1165,7 @@ public final class CampusScene: WorldScene {
         let moving = w.idle <= 0 && !w.path.isEmpty
         let pose = moving && animationsEnabled ? StepCycle.pose(distance: w.walked) : "idle"
         guard let f = w.figure.frame(pose, mood: "calm", dir: w.dir) else { return }
-        let foot = project(w.pos.x, w.pos.y, CampusRoads.height(w.pos.x, w.pos.y))
+        let foot = project(w.pos.x, w.pos.y, roadHeight(w.pos))
         // by moonlight they are in the dark too (A8): the figures are painted by day, so they take the night's colour
         w.node.color = Self.moonShade; w.node.colorBlendFactor = artNight ? 0.55 : 0
         w.node.texture = f.texture
@@ -1192,7 +1225,7 @@ public final class CampusScene: WorldScene {
         fadePlaques(dt)
         for l in screenLines { l.node.lineWidth = screenWidth(l.width) }
         if let r = hoverRing, let w = walkers[r.walker] {
-            r.node.position = scenePoint(project(w.pos.x, w.pos.y)); r.node.zPosition = w.node.zPosition - 0.1
+            r.node.position = scenePoint(project(w.pos.x, w.pos.y, ringHeight(w.pos))); r.node.zPosition = w.node.zPosition - 0.1
         }
         // things move under a still pointer: look again every frame (not while the camera flies)
         refreshHover()
@@ -1334,7 +1367,7 @@ public final class CampusScene: WorldScene {
         screenLines.removeAll { $0.node.parent == nil }
         if let key = focus {
             let m = SKNode()
-            for k in groupKeys(key) { if let fp = art?.footprints["building:" + k] { m.addChild(footprint(fp, outset: 0.5, fill: 0.12, stroke: 1, width: 2)) } }
+            for k in groupKeys(key) { if let fp = art?.footprints["building:" + k] { m.addChild(footprint(fp, ground: ground("building:" + k), outset: 0.5, fill: 0.12, stroke: 1, width: 2)) } }
             content.addChild(m); focusMark = m
         }
         if focus == nil { highlight?.removeFromParent(); highlight = nil; highlightID = nil }
@@ -1353,9 +1386,9 @@ public final class CampusScene: WorldScene {
     }
 
     /// The diamond round a footprint (tiles) on the ground, under every object: an RTS-style selection.
-    private func footprint(_ r: CGRect, outset: CGFloat, fill: CGFloat, stroke: CGFloat, width: CGFloat) -> SKShapeNode {
+    private func footprint(_ r: CGRect, ground z: CGFloat, outset: CGFloat, fill: CGFloat, stroke: CGFloat, width: CGFloat) -> SKShapeNode {
         let a = r.insetBy(dx: -outset, dy: -outset)
-        let n = shape([project(a.minX, a.minY), project(a.maxX, a.minY), project(a.maxX, a.maxY), project(a.minX, a.maxY)],
+        let n = shape([project(a.minX, a.minY, z), project(a.maxX, a.minY, z), project(a.maxX, a.maxY, z), project(a.minX, a.maxY, z)],
                       fill: Self.cyan.withAlphaComponent(fill), stroke: Self.cyan.withAlphaComponent(stroke), width: screenWidth(width))
         n.zPosition = -490
         screenLines.append((n, width))
@@ -1429,8 +1462,8 @@ public final class CampusScene: WorldScene {
             return .building(key)
         }
         // the fountain: its basin on the ground and the statue standing up out of it, as you see them
-        if let fp = art?.footprints["fountain"], contains(diamond(fp.insetBy(dx: -0.2, dy: -0.2)), a)
-            || (art?.hits["fountain"] ?? []).contains(where: { contains(boxOutline($0.rect, height: $0.height), a) }) { return .fountain }
+        if let fp = art?.footprints["fountain"], contains(diamond(fp.insetBy(dx: -0.2, dy: -0.2), ground: ground("fountain")), a)
+            || (art?.hits["fountain"] ?? []).contains(where: { contains(boxOutline($0.rect, height: $0.height, base: ground("fountain")), a) }) { return .fountain }
         if let w = walker { return .walker(w.session) }
         return nil
     }
@@ -1504,7 +1537,7 @@ public final class CampusScene: WorldScene {
         switch t {
         case .building(let key):
             for k in groupKeys(key) {
-                if let fp = art?.footprints["building:" + k] { layer.addChild(footprint(fp, outset: 0.5, fill: 0.1, stroke: 0.9, width: 1.5)) }
+                if let fp = art?.footprints["building:" + k] { layer.addChild(footprint(fp, ground: ground("building:" + k), outset: 0.5, fill: 0.1, stroke: 0.9, width: 1.5)) }
                 if let b = buildings[k], !isApart(k) {
                     let lift = SKSpriteNode(texture: b.texture); lift.anchorPoint = b.anchorPoint; lift.size = b.size; lift.position = b.position
                     lift.blendMode = .add; lift.alpha = 0.16; lift.zPosition = b.zPosition + 0.1
@@ -1514,7 +1547,7 @@ public final class CampusScene: WorldScene {
         case .storey(let id):
             if let s = storeys.first(where: { $0.project == id }) { layer.addChild(storeyOutline(s.storey, fill: 0.15, stroke: 0.95, width: 2)) }
         case .fountain:
-            if let fp = art?.footprints["fountain"] { layer.addChild(footprint(fp, outset: 0.3, fill: 0.1, stroke: 0.9, width: 1.5)) }
+            if let fp = art?.footprints["fountain"] { layer.addChild(footprint(fp, ground: ground("fountain"), outset: 0.3, fill: 0.1, stroke: 0.9, width: 1.5)) }
             // the basin and the statue light up, as a building does
             if let b = content.childNode(withName: "fountain") as? SKSpriteNode {
                 let lift = SKSpriteNode(texture: b.texture); lift.anchorPoint = b.anchorPoint; lift.size = b.size; lift.position = b.position
@@ -1528,7 +1561,7 @@ public final class CampusScene: WorldScene {
         case .walker(let id):
             if let w = walkers.values.first(where: { $0.session == id }) {
                 let r = Blocky.ring(24 * px, 12 * px, color: Self.cyan.withAlphaComponent(0.85), lineWidth: px)
-                r.position = scenePoint(project(w.pos.x, w.pos.y)); r.zPosition = w.node.zPosition - 0.1
+                r.position = scenePoint(project(w.pos.x, w.pos.y, ringHeight(w.pos))); r.zPosition = w.node.zPosition - 0.1
                 layer.addChild(r); hoverRing = (r, w.key)
             }
         }
@@ -1558,9 +1591,9 @@ public final class CampusScene: WorldScene {
         guard let fp = art?.footprints["building:" + key], let n = buildings[key] else { return nil }
         let top = -(n.position.y) / px - (stacks[key]?.roofOffset ?? 0)    // the sprite's top edge (the roof lifted), art units (y down)
         let i0 = fp.minX, j0 = fp.minY, i1 = fp.maxX, j1 = fp.maxY
-        let h = ((i0 + j0) * 8 - top) / 1.08
+        let h = ((i0 + j0) * 8 - top) / 1.08, z = ground("building:" + key)
         let path = CGMutablePath()
-        path.addLines(between: [project(i0, j0, h), project(i1, j0, h), project(i1, j0, 0), project(i1, j1, 0), project(i0, j1, 0), project(i0, j1, h)])
+        path.addLines(between: [project(i0, j0, h), project(i1, j0, h), project(i1, j0, z), project(i1, j1, z), project(i0, j1, z), project(i0, j1, h)])
         path.closeSubpath()
         return path
     }
@@ -1568,7 +1601,9 @@ public final class CampusScene: WorldScene {
     private func boxOutline(_ r: CGRect, height h: CGFloat, base z0: CGFloat = 0) -> [CGPoint] {
         [project(r.minX, r.minY, h), project(r.maxX, r.minY, h), project(r.maxX, r.minY, z0), project(r.maxX, r.maxY, z0), project(r.minX, r.maxY, z0), project(r.minX, r.maxY, h)]
     }
-    private func diamond(_ r: CGRect) -> [CGPoint] { [project(r.minX, r.minY), project(r.maxX, r.minY), project(r.maxX, r.maxY), project(r.minX, r.maxY)] }
+    private func diamond(_ r: CGRect, ground z: CGFloat) -> [CGPoint] { [project(r.minX, r.minY, z), project(r.maxX, r.minY, z), project(r.maxX, r.maxY, z), project(r.minX, r.maxY, z)] }
+    /// How high the ground lies under a footprint (0 on the town's plaza).
+    func ground(_ key: String) -> CGFloat { art?.grounds[key] ?? 0 }
 
     private func dist(_ n: SKNode, _ c: CGPoint) -> CGFloat { let f = n.calculateAccumulatedFrame(); let m = artPoint(CGPoint(x: f.midX, y: f.midY)); return hypot(m.x - c.x, m.y - c.y) }
     private func centerDistance(_ s: CampusArt.Storey, _ a: CGPoint) -> CGFloat {
@@ -1587,6 +1622,7 @@ public final class CampusScene: WorldScene {
         switch t {
         case .building(let key):
             if key == "office" || key == "mine" { return mineTitle(key) }
+            if key == "reviews" { return ("Department of Reviews", "staffed, but not reviewing pull requests yet") }
             if key == "engine" {
                 let m = w.serverSummary
                 return ("Server room", m.connected ? "\(w.servers.count) server\(w.servers.count == 1 ? "" : "s") · \(m.down) down · \(m.warn) warning" : "no servers connected")

@@ -65,6 +65,25 @@ struct WalkingTests {
         } }
     }
 
+    /// In a village: from every street's end to every other, along the lanes, on the ground, clear of what stands.
+    @Test(arguments: [IslandTheme.harbour, .western]) func villageTripsStayOnTheStreets(theme: IslandTheme) {
+        let walk = CampusLocalsTests.islands[theme]!.walk, roads = walk.roads
+        #expect(roads.ends.count >= 6)
+        for a in roads.ends.indices { for b in roads.ends.indices where a != b {
+            let t = roads.trip(from: a, to: b)
+            #expect(t.first == roads.ends[a].outEnd && t.last == roads.ends[b].outEnd, "\(a) → \(b)")
+            #expect(axisAligned(t), "trip \(a) → \(b) has a diagonal leg")
+            for (p, q) in zip(t, t.dropFirst()) {
+                let n = max(1, Int(hypot(q.x - p.x, q.y - p.y) / 0.25))
+                for k in 0...n {
+                    let m = CGPoint(x: p.x + (q.x - p.x) * CGFloat(k) / CGFloat(n), y: p.y + (q.y - p.y) * CGFloat(k) / CGFloat(n))
+                    let gap = walk.solids.map { r in hypot(max(r.minX - m.x, 0, m.x - r.maxX), max(r.minY - m.y, 0, m.y - r.maxY)) }.min() ?? 9
+                    #expect([1, 2].contains(walk.tile(m)) && gap >= 0.12, "trip \(a) → \(b) at \(m)")
+                }
+            }
+        } }
+    }
+
     @Test func floorRoutesGoRoundThingsAlongTheAxes() {
         // a room with a table in the middle: the way from one side to the other goes round it
         let table = CGRect(x: 2, y: 1, width: 2, height: 3)

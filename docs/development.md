@@ -67,7 +67,8 @@ in this repository.
 ## The art
 
 The art is generated, not drawn: `Sources/FactoryScenes/Art/src/art/` holds the blocky people (`blocky-cast.js`), the
-props and the ground, and the campus (`blocky-campus.js`). The app runs these scripts in a hidden WebKit view
+props and the ground, and the three islands of Settings › General (`blocky-campus.js`, `blocky-harbour.js`, `blocky-western.js`, with what they share in
+`campus-parts.js`). The app runs these scripts in a hidden WebKit view
 (`ArtEngine`, through `Art/engine.html`). `Art/src/app/engine.js` draws them layer by layer and returns images:
 
 - the ground as one image;

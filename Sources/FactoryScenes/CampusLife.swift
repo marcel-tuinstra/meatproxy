@@ -146,7 +146,7 @@ extension CampusScene {
             onEffect?("alarm", "Red alarm light", "\(w.project(id: id)?.name ?? "A floor"): " + (why.hasPrefix("CI on main is red") ? "CI on main is red." : why))
         }
         // 5F: a deploy's packets on the road from its tower to the Server room
-        life.streams = deploying.compactMap { art?.streams[$0] }.map { $0.map { project($0.x, $0.y, CampusRoads.height($0.x, $0.y) + 0.5) } }
+        life.streams = deploying.compactMap { art?.streams[$0] }.map { $0.map { project($0.x, $0.y, (art?.walk.roadHeight($0) ?? 0) + 0.5) } }
         life.streaming = !life.streams.isEmpty
         if life.streaming { onEffect?("packets", "Packets on the road to the Server room", "A deploy is running.") }
     }
@@ -280,7 +280,7 @@ extension CampusScene {
         effects.addChild(drone)
         drone.name = "moment"
         explain(drone, ("Delivery", words))
-        onEffect?("drone", "A drone flies to the fountain", words)
+        onEffect?("drone", "A drone flies to \(art.theme.pillar)", words)
         let path = CGMutablePath(); path.move(to: start)
         path.addQuadCurve(to: end, control: CGPoint(x: (start.x + end.x) / 2, y: max(start.y, end.y) + 90 * px))
         let fly = SKAction.follow(path, asOffset: false, orientToPath: false, duration: 3.2); fly.timingMode = .easeInEaseOut
@@ -292,9 +292,13 @@ extension CampusScene {
         drone.run(.sequence([fly, drop, .wait(forDuration: 0.3), .group([.moveBy(x: 0, y: 60 * px, duration: 1.2), .fadeOut(withDuration: 1.2)]), .removeFromParent()]))
     }
 
-    /// The fountain splashes once: a burst of drops and a warm flash.
+    /// The fountain splashes once: a burst of drops and a warm flash (a village has no basin there: the flash alone).
     private func splash() {
         guard let art else { return }
+        let g = glow(art.fountain, size: CGSize(width: 90, height: 50), color: Self.wait); g.zPosition = 4; g.alpha = 0
+        effects.addChild(g)
+        g.run(.sequence([.fadeAlpha(to: 0.6, duration: 0.15), .fadeOut(withDuration: 0.9), .removeFromParent()]))
+        guard art.theme == .town else { return }
         let e = SKEmitterNode()
         e.particleTexture = Self.glowTexture
         e.numParticlesToEmit = 36; e.particleBirthRate = 200
@@ -305,9 +309,6 @@ extension CampusScene {
         e.position = scenePoint(CGPoint(x: art.fountain.x, y: art.fountain.y - 14)); e.zPosition = 5
         effects.addChild(e)
         e.run(.sequence([.wait(forDuration: 2), .removeFromParent()]))
-        let g = glow(art.fountain, size: CGSize(width: 90, height: 50), color: Self.wait); g.zPosition = 4; g.alpha = 0
-        effects.addChild(g)
-        g.run(.sequence([.fadeAlpha(to: 0.6, duration: 0.15), .fadeOut(withDuration: 0.9), .removeFromParent()]))
     }
 
     /// 5E (Spel+, no lift, A10): a helper arrives on a storey: its windows light up together for a moment, cool white,
@@ -349,17 +350,19 @@ extension CampusScene {
             sh.zPosition = 2995; cam.addChild(sh); life.shade = sh
         }
         let full = CGSize(width: size.width * 1.02, height: size.height * 1.02)
-        life.sky?.size = full; life.sky?.alpha = artNight ? 0 : max(life.daylight, 0.4)
+        // an island in the sea has the sea behind it, and no sky: you look down on it
+        let atSea = art?.sea != nil
+        life.sky?.size = full; life.sky?.alpha = artNight || atSea ? 0 : max(life.daylight, 0.4)
         life.shade?.size = full; life.shade?.alpha = artNight ? 0 : (1 - life.daylight) * 0.3
         // stars only at night, and faintly at dusk while the night paint is on its way: never in a day sky
-        starNode?.alpha = artNight ? 1 : life.daylight < 0.35 ? 0.4 : 0
-        if artNight, moonNode == nil {
+        starNode?.alpha = atSea ? 0 : artNight ? 1 : life.daylight < 0.35 ? 0.4 : 0
+        if artNight, !atSea, moonNode == nil {
             let m = SKSpriteNode(texture: Self.moonTexture); m.size = CGSize(width: 46, height: 46); m.zPosition = -997
             let g = SKSpriteNode(texture: Self.glowTexture); g.size = CGSize(width: 150, height: 150); g.color = SKColor(red: 1, green: 0.95, blue: 0.8, alpha: 1)
             g.colorBlendFactor = 1; g.alpha = 0.25; g.blendMode = .add; m.addChild(g)
             cam.addChild(m); moonNode = m
         }
-        moonNode?.isHidden = !artNight
+        moonNode?.isHidden = !artNight || atSea
         moonNode?.position = CGPoint(x: size.width * 0.34, y: size.height * 0.36)
         content.childNode(withName: "lamplight")?.alpha = artNight ? 1 : 0.3 + 0.65 * (1 - life.daylight)
         animateLayer(clock)

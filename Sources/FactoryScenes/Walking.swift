@@ -152,7 +152,7 @@ public enum CampusRoads {
         Arm(name: "west", inStart: CGPoint(x: 11, y: 20.4), inEnd: CGPoint(x: 28.2, y: 20.4), outStart: CGPoint(x: 28.2, y: 19.6), outEnd: CGPoint(x: 11, y: 19.6)),
         Arm(name: "east", inStart: CGPoint(x: 51, y: 25.6), inEnd: CGPoint(x: 35.8, y: 25.6), outStart: CGPoint(x: 35.8, y: 26.4), outEnd: CGPoint(x: 51, y: 26.4)),
         Arm(name: "north", inStart: CGPoint(x: 34.6, y: 11.5), inEnd: CGPoint(x: 34.6, y: 19.2), outStart: CGPoint(x: 35.4, y: 19.2), outEnd: CGPoint(x: 35.4, y: 11.5)),
-        Arm(name: "south", inStart: CGPoint(x: 29.4, y: 39), inEnd: CGPoint(x: 29.4, y: 26.8), outStart: CGPoint(x: 28.6, y: 26.8), outEnd: CGPoint(x: 28.6, y: 39)),
+        Arm(name: "south", inStart: CGPoint(x: 29.4, y: 47), inEnd: CGPoint(x: 29.4, y: 26.8), outStart: CGPoint(x: 28.6, y: 26.8), outEnd: CGPoint(x: 28.6, y: 47)),
     ]
     /// The loop round the crossing, the crossing on the walker's left: on the sidewalks' corners and over the zebras.
     public static let loop = [CGPoint(x: 28.2, y: 26.8), CGPoint(x: 35.8, y: 26.8), CGPoint(x: 35.8, y: 19.2), CGPoint(x: 28.2, y: 19.2)]

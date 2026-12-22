@@ -7,8 +7,9 @@ import FactoryCore
 /// and nobody stands still for good.
 @MainActor
 struct CampusWalkerTests {
-    private func campus(_ n: Int, seed: String = "walker") -> CampusScene {
+    private func campus(_ n: Int, seed: String = "walker", theme: IslandTheme = .town) -> CampusScene {
         let scene = CampusScene(size: CGSize(width: 1200, height: 800))
+        if theme != .town { var d = CampusLocalsTests.json(theme); d["theme"] = theme.rawValue; scene.art = CampusArt(d) }
         var figures: [CastKey: Figure] = [:]
         for k in 0..<n { figures[CastKey(role: CastRole.allCases[k % CastRole.allCases.count], seed: "\(seed)-\(k)")] = Figure([:]) }
         scene.placeWalkers(figures, fresh: true)
@@ -50,6 +51,28 @@ struct CampusWalkerTests {
         #expect(worst >= 0.55, "two walkers came within \(worst) tile")
         #expect(follow >= 0.62, "one followed another at \(follow) tile")
         // everyone gets about: a few trips' worth in five minutes
+        for (k, d) in moved { #expect(d > 50, "\(k) walked only \(d) tiles") }
+    }
+
+    /// The villages' streets: narrower than the town's roundabout, two lanes and side ways to the doors.
+    @Test(arguments: [IslandTheme.harbour, .western], ["walker", "team", "session", "crew"]) func villagersKeepApartAndGetAbout(theme: IslandTheme, seed: String) {
+        let scene = campus(CampusScene.walkerCount, seed: seed, theme: theme)
+        #expect(scene.walkers.count == CampusScene.walkerCount)
+        var worst = CGFloat.infinity, moved: [String: CGFloat] = [:], still: [String: Double] = [:], longest = 0.0
+        var last = Dictionary(uniqueKeysWithValues: scene.walkers.map { ($0.key, $0.value.pos) })
+        for _ in 0..<(300 * 30) {
+            scene.tick(1.0 / 30)
+            worst = min(worst, closest(scene))
+            for (k, w) in scene.walkers {
+                let d = hypot(w.pos.x - last[k]!.x, w.pos.y - last[k]!.y)
+                moved[k, default: 0] += d; last[k] = w.pos
+                still[k] = d < 0.0001 && w.idle <= 0 && !w.path.isEmpty ? still[k, default: 0] + 1.0 / 30 : 0
+                longest = max(longest, still[k]!)
+            }
+        }
+        print("villagers \(theme.rawValue) \(seed): closest \(worst), longest wait \(longest), least \(moved.values.min() ?? 0)")
+        #expect(worst >= 0.55, "two walkers came within \(worst) tile")
+        #expect(longest < 25, "someone waited \(longest) s on their way")
         for (k, d) in moved { #expect(d > 50, "\(k) walked only \(d) tiles") }
     }
 

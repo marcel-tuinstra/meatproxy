@@ -260,6 +260,7 @@ final class AppModel: ObservableObject {
                                                                            object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.followReduceMotion() }
         }
+        controller.theme = island
         controller.setStatusLayer(statusLayer)
         TypeScale.larger = textLarger
         watchQuestionMark()
@@ -579,6 +580,11 @@ final class AppModel: ObservableObject {
     /// Sounds on the island (5 Dec): what you click there answers, a honk, a quack (on by default)
     @Published var sounds: Bool = UserDefaults.standard.object(forKey: "sounds") as? Bool ?? true {
         didSet { IslandSounds.shared.on = sounds; if !fixture { UserDefaults.standard.set(sounds, forKey: "sounds") } }
+    }
+    /// Which island the work stands on (22 Dec): the floating town, the harbour village or the Wild West (a demo starts on
+    /// SF_ISLAND's)
+    @Published var island: IslandTheme = IslandTheme(rawValue: (AppModel.demo ? ProcessInfo.processInfo.environment["SF_ISLAND"] : UserDefaults.standard.string(forKey: "island")) ?? "") ?? .town {
+        didSet { controller.theme = island; if !fixture { UserDefaults.standard.set(island.rawValue, forKey: "island") } }
     }
     /// Open at login, as System Settings has it (a demo only pretends)
     @Published private(set) var loginItem: LoginItem.State = AppModel.demo ? .off : LoginItem.state

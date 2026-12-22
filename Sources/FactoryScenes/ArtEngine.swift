@@ -73,7 +73,7 @@ public final class ArtEngine: NSObject, WKURLSchemeHandler {
     /// The campus (Spel+, D80): the towers have a storey per project with a blade sign, yellow where something waits;
     /// the Server room's racks carry the servers' names; the quest pillar counts what waits for you and names the first
     /// quests. `night` paints it by moonlight, where only real light sources glow (A8).
-    public func campus(_ world: World, night: Bool = false) async throws -> CampusArt {
+    public func campus(_ world: World, theme: IslandTheme = .town, night: Bool = false) async throws -> CampusArt {
         func floors(_ p: Provider) -> [[String: Any]] {
             (world.building(p)?.projects ?? []).map { pr in
                 var f: [String: Any] = ["name": pr.name, "wait": pr.waits(now: world.now),
@@ -84,7 +84,7 @@ public final class ArtEngine: NSObject, WKURLSchemeHandler {
         }
         let sum = world.serverSummary
         let racks = world.racks.prefix(6).map { ["name": $0.name, "state": $0.state.rawValue] }
-        let input: [String: Any] = ["R": 2, "claude": floors(.claude), "chatgpt": floors(.chatgpt), "waiting": world.needsYou.count,
+        let input: [String: Any] = ["R": 2, "theme": theme.rawValue, "claude": floors(.claude), "chatgpt": floors(.chatgpt), "waiting": world.needsYou.count,
                                     "quests": Array(world.needsYou.compactMap { Self.questLabel($0) }.prefix(2)), "night": night, "racks": racks,
                                     "engine": ["total": sum.total, "warn": sum.warn, "down": sum.down],
                                     // the mine (its gems, the waiting proposals, the portal lamp while a dig runs)
@@ -133,12 +133,14 @@ public final class ArtEngine: NSObject, WKURLSchemeHandler {
     public func cachedFigure(_ cast: CastKey) -> Figure? { figures[cast.key] }
 
     /// One of the named cast (blocky-cast.js CAST: the assay office's clerk, the miners), with the frames they need.
-    func figure(named name: String, specs list: [Figure.Spec] = Figure.specs) async throws -> Figure {
-        if let f = figures["named:" + name] { return f }
+    /// Each island dresses them its own way: the art engine draws those of the island it painted last.
+    func figure(named name: String, theme: IslandTheme = .town, specs list: [Figure.Spec] = Figure.specs) async throws -> Figure {
+        let key = "named:" + theme.rawValue + ":" + name
+        if let f = figures[key] { return f }
         let specs = list.map { ["pose": $0.pose, "view": $0.view, "mood": $0.mood, "noProp": $0.noProp] as [String: Any] }
         let d = try await call("return window.sf.figure(who, frames, 6)", ["who": ["name": name], "frames": specs])
         let f = Figure(d, specs: list)
-        figures["named:" + name] = f
+        figures[key] = f
         return f
     }
 
@@ -273,6 +275,14 @@ func depthKey(_ i: CGFloat, _ j: CGFloat, boxes: [Box]) -> CGFloat {
     return k
 }
 
+extension CampusArt {
+    /// "#1d6fa3" as the art writes it.
+    static func color(hex: String) -> SKColor? {
+        guard hex.count == 7, hex.hasPrefix("#"), let v = UInt32(hex.dropFirst(), radix: 16) else { return nil }
+        return SKColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+    }
+}
+
 /// The blocky projection: tile (i, j) at height z (model units) → art units.
 func project(_ i: CGFloat, _ j: CGFloat, _ z: CGFloat = 0) -> CGPoint { CGPoint(x: (i - j) * 16, y: (i + j) * 8 - z * 1.08) }
 
@@ -331,6 +341,13 @@ public struct CampusArt {
     public var streams: [String: [CGPoint]] = [:]
     /// painted by moonlight (A8)
     public var night = false
+    /// which island this is; the colour of the sea all round it (nil: it floats in the sky)
+    public var theme = IslandTheme.town
+    public var sea: SKColor?
+    /// where the light is that calls you when something waits: the lighthouse's lamp, the water tower's (art units)
+    public var lamp: CGPoint?
+    /// how high the ground lies under a footprint, where it is not the town's flat plaza (model units)
+    public var grounds: [String: CGFloat] = [:]
     /// how long the art engine took: building the scene and painting it (ms)
     public var timing: [Int] = []
     /// what you can point at besides the buildings, as boxes (tiles, a height and a base in model units): "fountain",
@@ -347,6 +364,8 @@ public struct CampusArt {
     public var mine: Mine? = nil
     /// the plaza fountain's jets, each from where it leaves the column to where it lands (art units), and the roof vents
     /// that steam (the food truck's: where, and the object it sits on)
+    /// (`fall`: the two ends of the lip where the brook runs off the edge)
+    public var fall: [CGPoint] = []
     public var jets: [[CGPoint]] = [], vents: [(at: CGPoint, on: String)] = []
     /// the vans that drive: each along its road (i or j) in its lane, drawn at `at`, driving from `from` to `to` (tiles)
     public var cars: [Traffic.Car] = []
@@ -377,12 +396,17 @@ public struct CampusArt {
         streams = ((d["streams"] as? [String: [Any]]) ?? [:]).mapValues { $0.map(point) }
         timing = ((d["timing"] as? [Any]) ?? []).map { Int(num($0)) }
         night = d["night"] as? Bool ?? false
+        theme = IslandTheme(rawValue: d["theme"] as? String ?? "") ?? .town
+        sea = (d["sea"] as? String).flatMap(Self.color(hex:))
+        grounds = ((d["grounds"] as? [String: Any]) ?? [:]).mapValues { num($0) }
+        lamp = d["lamp"].flatMap { $0 is NSNull ? nil : point($0) }
         let isl = (d["island"] as? [Any] ?? []).map(num)
         island = isl.count == 4 ? CGRect(x: isl[0], y: isl[1], width: isl[2] - isl[0], height: isl[3] - isl[1]) : view
         boxes = FactoryScenes.boxes(d["boxes"])
         hits = ((d["hits"] as? [String: [[Any]]]) ?? [:]).mapValues { list in
             list.compactMap { b in let v = b.map(num); return v.count >= 5 ? (CGRect(x: v[0], y: v[1], width: v[2] - v[0], height: v[3] - v[1]), v[4], v.count > 5 ? v[5] : 0) : nil }
         }
+        fall = ((d["fall"] as? [Any]) ?? []).map(point)
         jets = ((d["jets"] as? [[Any]]) ?? []).map { $0.map(point) }
         vents = ((d["vents"] as? [[String: Any]]) ?? []).map { (point($0["at"]), $0["on"] as? String ?? "") }
         ducks = Dictionary(((d["ducks"] as? [[String: Any]]) ?? []).compactMap { e in (e["id"] as? String).map { ($0, num(e["r"])) } },
@@ -411,7 +435,7 @@ public struct CampusArt {
             Tower(building: t["building"] as? String ?? "", antenna: point(t["antenna"]), chimney: t["chimney"].flatMap { $0 is NSNull ? nil : point($0) },
                   empty: t["empty"] as? Bool ?? false)
         }
-        walk = CampusWalk(d["walk"] as? [String: Any] ?? [:])
+        walk = CampusWalk(d["walk"] as? [String: Any] ?? [:], theme: theme, lanes: d["lanes"])
         npcs = ((d["npcs"] as? [[String: Any]]) ?? []).map { n in
             Npc(role: n["role"] as? String ?? "dev", seed: n["seed"] as? String ?? "0", pose: n["pose"] as? String ?? "idle",
                 view: n["view"] as? String ?? "SW", i: num(n["i"]), j: num(n["j"]), z: num(n["z"]), mood: n["mood"] as? String ?? "calm")

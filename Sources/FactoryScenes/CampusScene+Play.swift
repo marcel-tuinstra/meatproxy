@@ -21,7 +21,9 @@ extension CampusScene {
             let mid = CGPoint(x: g.map(\.at.x).reduce(0, +) / CGFloat(g.count), y: g.map(\.at.y).reduce(0, +) / CGFloat(g.count))
             for m in g { flocks[m.name] = (n, CGPoint(x: m.at.x - mid.x, y: m.at.y - mid.y)) }
         }
-        skyMiddle = scenePoint(project(28, 22, CampusPlay.flockHeight))
+        // (over a village: the middle of the picture, a little up)
+        if let art, art.theme != .town { skyMiddle = scenePoint(CGPoint(x: art.island.midX, y: art.island.midY - art.island.height * 0.1)) }
+        else { skyMiddle = scenePoint(project(28, 22, CampusPlay.flockHeight)) }
         // the burner's flame, hidden until you fire it
         flame?.removeFromParent(); flame = nil
         burnerGlow?.removeFromParent(); burnerGlow = nil

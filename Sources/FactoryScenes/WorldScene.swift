@@ -64,9 +64,13 @@ public class WorldScene: SKScene {
         recomputeHome()
     }
     private var homeFill: CGFloat = 1.04
+    /// the home zoom the camera was last seen at: the panels report their new room before the view its new size, and the
+    /// camera must still count as home then
+    private var heldHome: CGFloat?
 
     func recomputeHome() {
         guard size.width > 0, homeRect.width > 0 else { return }
+        if abs(cam.xScale - homeScale) < 0.0001 { heldHome = homeScale }
         let usable = max(size.width - insets.left - insets.right, size.width * 0.5)
         homeScale = max(homeRect.width / usable, homeRect.height / usableHeight) * homeFill
         homeCenter = CGPoint(x: homeRect.midX - (insets.left - insets.right) / 2 * homeScale, y: homeRect.midY + barShift(homeScale))
@@ -181,9 +185,9 @@ public class WorldScene: SKScene {
 
     public override func didChangeSize(_ oldSize: CGSize) {
         guard size.width > 0, homeRect.width > 0 else { sizeChanged(); return }
-        let atHome = abs(cam.xScale - homeScale) < 0.0001
+        let atHome = [homeScale, heldHome ?? homeScale].contains { abs(cam.xScale - $0) < 0.0001 }
         recomputeHome()
-        if atHome { cam.setScale(homeScale); cam.position = homeCenter }
+        if atHome { cam.setScale(homeScale); cam.position = homeCenter; heldHome = homeScale }
         sizeChanged()
     }
     func sizeChanged() {}
