@@ -107,12 +107,13 @@ private struct GeneralSettings: View {
                 LoginRow()
             }
             RowCard(title: "Heartbeat") {
-                SwitchRow("Pause all factories", "Nothing starts; running CEOs and the DevOps agent stop.",
+                SwitchRow("Pause all factories", "Nothing starts; running CEOs, the DevOps agent and a review stop.",
                           isOn: Binding(get: { model.projectSettings.pauseAll }, set: { model.setPauseAll($0) }))
                 RowDivider()
                 SwitchRow("Keep running when closed", "Off: a run is skipped while Meatproxy is closed.",
                           isOn: Binding(get: { model.projectSettings.heartbeatWhenClosed }, set: { model.setHeartbeatWhenClosed($0) }))
             }
+            ReviewSettingsCard()
             MineSettingsCard()
             AlertsCard(alerts: model.alerts)
         }
@@ -996,7 +997,7 @@ private struct PrivacySettings: View {
             RowCard(title: "Contacted over the network") {
                 item("layers", "Status pages", "Every few minutes: the status pages in Sources (Claude, OpenAI and GitHub by default). Only a read of their public status.")
                 RowDivider()
-                item("branch", "GitHub", "With your own `gh` login: the newest CI run on main and merged pull requests of each project's repo. Read only.")
+                item("branch", "GitHub", "With your own `gh` login: the newest CI run on main and merged pull requests of each project's repo, and the open pull requests of the repos you chose for the Department of Reviews. The only thing it ever writes there is a review comment.")
                 RowDivider()
                 item("pulse", "Sentry and Tracker", "Only when you add a token and a factory names a project: new issues and stories, read with that token.")
                 RowDivider()
@@ -1004,6 +1005,8 @@ private struct PrivacySettings: View {
             }
             RowCard(title: "Sent to the model") {
                 item("person", "A factory's CEO", "Runs as `claude -p` or `codex exec` in the project's folder. What it reads there (code, files, your answers) goes to Anthropic or OpenAI, as with any Claude Code or Codex session. Logs stay in `~/Library/Application Support/Meatproxy/heartbeats`.")
+                RowDivider()
+                item("eye", "Department of Reviews", "Only for the repos you choose: a pull request's text, its changes and a copy of its code go to Claude, which can read that copy and nothing else. The copy is deleted when the review is done.")
                 RowDivider()
                 item("pick", "The mine", "Once a week, while the mine is on: excerpts of your sessions in your factories and saved projects, with secrets and e-mail addresses taken out, go to Claude. The digests stay four weeks in `~/Library/Application Support/Meatproxy/mine`.")
             }

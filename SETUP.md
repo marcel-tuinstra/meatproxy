@@ -96,6 +96,17 @@ the Server room. While a run goes, its person squats inside the Server room at t
 - **Status pages:** the public status pages in Settings › Sources (Claude, OpenAI and GitHub by default; add or
   remove your own). They show in the Server room and on the status layer (⌘L).
 
+### The Department of Reviews
+
+Click the office with the cubicles (or ⌘K, "Department of Reviews") and press **Choose repos**. It needs `gh` signed in and
+Claude Code. While Meatproxy is open it looks every five minutes; a new pull request, and each push to one, is read once
+nothing was pushed for three minutes. Drafts, bots and pull requests that were already open wait for your **Review**.
+
+The review goes on the pull request as a comment **from your GitHub account**, signed as written by an AI. It never
+approves, asks for changes or merges. In Settings › General you can switch posting off (each review then waits for your
+Post) and set the model, the most a review may cost ($3) and how many start a day (10). Choose a repo on one Mac only, or
+both will review it.
+
 ## 6. The terminal
 
 ⌘J opens a terminal at the bottom of the window. Each tab runs one command:
@@ -117,7 +128,8 @@ switch it on there.
 Meatproxy reads local files only: your sessions, your git repositories, and `gh` with this Mac's login. It contacts
 only the public status pages, and Sentry or Tracker when you add a token. What it reads from a session are short
 labels (titles, the kind of action, file names, the program of a command), never file contents, output or full
-command lines. There is no server, no account and no analytics. Settings › Privacy has the full list.
+command lines. For the repos you choose in the Department of Reviews, a pull request and a copy of its code go to Claude;
+that copy is deleted after the review. There is no server, no account and no analytics. Settings › Privacy has the full list.
 
 ## When something looks off
 

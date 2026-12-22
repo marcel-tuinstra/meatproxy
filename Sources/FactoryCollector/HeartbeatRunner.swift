@@ -453,13 +453,15 @@ public final class HeartbeatRunner: @unchecked Sendable {
         let used = [pick.model, pick.effort].compactMap { $0 }.joined(separator: " · ")
         run.model = used.isEmpty ? nil : used
         // a dig in the mine reads only its own folder and answers in JSON (see MineRoom)
-        let mine = MineRoom.isFolder(root)
-        if mine { run.warning = nil }
+        let mine = MineRoom.isFolder(root), desk = ReviewDesk.isFolder(root), sealed = mine || desk
+        if sealed { run.warning = nil }
         var request = mine ? MineRoom.request(root: root, heartbeat: heartbeat, reason: reason)
+            // so does a review at the Department of Reviews (see ReviewDesk)
+            : desk ? ReviewDesk.request(root: root, heartbeat: heartbeat, reason: reason)
             : Request(runtime: heartbeat.runtime, prompt: Self.prompt(root: root, name: name, reason: reason),
                       maxTurns: heartbeat.maxTurns, settings: allowlist, network: EngineRoom.isFolder(root),
                       model: pick.model, effort: pick.effort)
-        if !mine, !EngineRoom.isFolder(root), !FactoryFinder.read(root: root).approvedShips.isEmpty { request.allow = Self.mergeRules(root: root) }
+        if !sealed, !EngineRoom.isFolder(root), !FactoryFinder.read(root: root).approvedShips.isEmpty { request.allow = Self.mergeRules(root: root) }
         guard let launch = resolve(request) else {
             run.ended = now; run.outcome = .failed; run.detail = "\(heartbeat.runtime.label) is not installed"
             state.runs = Array((state.runs + [run]).suffix(20)); writeState(root, state)
@@ -480,8 +482,8 @@ public final class HeartbeatRunner: @unchecked Sendable {
         env["PATH"] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin", NSHomeDirectory() + "/.local/bin", env["PATH"] ?? ""].joined(separator: ":")
         p.environment = env
         if let fh = try? FileHandle(forWritingTo: log) { p.standardOutput = fh; p.standardError = fh }
-        let output = MineRoom.outputURL(root)
-        if mine {
+        let output = desk ? ReviewDesk.outputURL(root) : MineRoom.outputURL(root)
+        if sealed {
             FileManager.default.createFile(atPath: output.path, contents: nil)
             if let out = try? FileHandle(forWritingTo: output) { p.standardOutput = out }
         }
@@ -504,14 +506,16 @@ public final class HeartbeatRunner: @unchecked Sendable {
             if let fh = try? FileHandle(forReadingFrom: log) {
                 let size = (try? fh.seekToEnd()) ?? 0
                 try? fh.seek(toOffset: size > 8192 ? size - 8192 : 0)
-                let tail = String(decoding: fh.readDataToEndOfFile(), as: UTF8.self)
+                var tail = String(decoding: fh.readDataToEndOfFile(), as: UTF8.self)
+                // a dig or a review says why it failed in its answer, not in the log
+                if sealed, run.outcome != .ok, let d = try? Data(contentsOf: output) { tail += String(decoding: d.suffix(2000), as: UTF8.self) }
                 try? fh.close()
                 // the plan's limit: every factory on this runtime waits for its reset, no retries (D48)
                 if run.outcome != .ok, let until = Self.planLimit(in: tail, now: Date()) {
                     self.setPlanLimit(heartbeat.runtime, until: until)
                     run.detail = "\(heartbeat.runtime.label) plan limit reached"
                 } else if run.outcome == .failed,
-                          Self.signedOut(in: tail) || (mine && Self.signedOut(in: String(decoding: (try? Data(contentsOf: output)) ?? Data(), as: UTF8.self))) {
+                          Self.signedOut(in: tail) || (sealed && Self.signedOut(in: String(decoding: (try? Data(contentsOf: output)) ?? Data(), as: UTF8.self))) {
                     // signed out: every run on this runtime waits for you, and what woke this one is kept for the next
                     if self.signedOut(heartbeat.runtime) == nil { self.setSignedOut(heartbeat.runtime, SignedOut(since: Date())) }
                     run.signedOut = true
@@ -526,6 +530,16 @@ public final class HeartbeatRunner: @unchecked Sendable {
                 // the log (otherwise empty: the answer goes to its own file) says what the dig came to
                 if let fh = try? FileHandle(forWritingTo: log) {
                     _ = try? fh.seekToEnd(); try? fh.write(contentsOf: Data(h.report.utf8)); try? fh.close()
+                }
+            }
+            // a reviewer's answer is checked against the change here; ReviewCenter posts it
+            if desk, run.outcome == .ok, let data = try? Data(contentsOf: output) {
+                let r = ReviewDesk.harvest(at: URL(fileURLWithPath: root), output: data)
+                run.detail = (r.map { ReviewDesk.tally($0.review.findings) } ?? "no usable answer") + (r?.review.costUSD.map { " · " + ProjectCost.format($0) } ?? "")
+                if let fh = try? FileHandle(forWritingTo: log), let r {
+                    let f = r.review.findings.map { "- \(ReviewDesk.label($0)): \($0.title) (\($0.file):\($0.line))" } + r.dropped.map { "Left out: \($0)" }
+                    _ = try? fh.seekToEnd()
+                    try? fh.write(contentsOf: Data(([reason.label + ": " + (run.detail ?? ""), r.review.summary] + f).joined(separator: "\n").utf8 + [10])); try? fh.close()
                 }
             }
             if let k = s.runs.lastIndex(where: { $0.started == now }) { s.runs[k] = run } else { s.runs.append(run) }

@@ -146,6 +146,8 @@ public enum WakeReason: Codable, Equatable, Sendable {
     case tracker([String])
     /// the Server room's DevOps agent finished to-dos of this factory ("D-0030"); its report is in each one
     case devops([String])
+    /// a pull request for the Department of Reviews
+    case review(repo: String, number: Int)
 
     public var label: String {
         switch self {
@@ -159,6 +161,7 @@ public enum WakeReason: Codable, Equatable, Sendable {
         case .sentry(let ids): "Sentry: " + ids.joined(separator: ", ")
         case .tracker(let ids): "Tracker: " + ids.joined(separator: ", ")
         case .devops(let ids): "DevOps reported on " + ids.joined(separator: ", ")
+        case .review(let repo, let n): "Review of \(repo) #\(n)"
         }
     }
 
@@ -189,7 +192,7 @@ public enum WakeReason: Codable, Equatable, Sendable {
     public var leavesRoomForIdeas: Bool {
         switch self {
         case .schedule, .caughtUp, .runNow: true
-        case .answered, .idea, .ciFailed, .alert, .sentry, .tracker, .devops: false
+        case .answered, .idea, .ciFailed, .alert, .sentry, .tracker, .devops, .review: false
         }
     }
 
@@ -205,6 +208,7 @@ public enum WakeReason: Codable, Equatable, Sendable {
         case .sentry(let ids): "You were woken by new or returning errors in Sentry: \(ids.joined(separator: "; ")). Look at them first with your own Sentry access; what you may do about them is the bugs item of factory/mandate.yml."
         case .tracker(let ids): "You were woken because stories changed in Tracker: \(ids.joined(separator: "; ")). Read them with your own Tracker access first."
         case .devops(let ids): "You were woken because the Server room's DevOps agent reported on \(ids.joined(separator: ", ")), your to-do(s) for DevOps: its report is under ## From DevOps in each. Act on it first: what it did is done, and what it left is yours or the user's."
+        case .review(let repo, let n): "Review pull request \(n) of \(repo)."
         case .idea(let ids): "You were woken because the user sent \(ids.joined(separator: ", ")) from Meatproxy (factory/ideas/). Your ideas are always handled: turn each into a workstream (or decline it with a reason), as the factory contract says."
         }
     }
@@ -321,7 +325,7 @@ public struct ModelPolicy: Codable, Equatable, Sendable {
     public static func kind(_ r: WakeReason) -> Kind {
         switch r {
         case .schedule, .caughtUp: return .routine
-        case .answered, .idea, .runNow, .devops: return .input
+        case .answered, .idea, .runNow, .devops, .review: return .input
         case .ciFailed, .sentry, .tracker, .alert: return .incident
         }
     }

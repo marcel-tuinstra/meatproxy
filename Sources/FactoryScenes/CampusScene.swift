@@ -1632,7 +1632,7 @@ public final class CampusScene: WorldScene {
         switch t {
         case .building(let key):
             if key == "office" || key == "mine" { return mineTitle(key) }
-            if key == "reviews" { return ("Department of Reviews", "staffed, but not reviewing pull requests yet") }
+            if key == "reviews" { return ("Department of Reviews", w.reviewLook.line) }
             if key == "engine" {
                 let m = w.serverSummary
                 return ("Server room", m.connected ? "\(w.servers.count) server\(w.servers.count == 1 ? "" : "s") · \(m.down) down · \(m.warn) warning" : "no servers connected")

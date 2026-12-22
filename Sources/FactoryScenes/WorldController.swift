@@ -10,6 +10,8 @@ public struct WorldSelection: Equatable, Sendable {
     public var engineRoom = false
     /// the mine (the weekly dig for lessons): its card, or one of its proposals, in the inspector
     public var mine = false
+    /// the Department of Reviews: its repos and pull requests in the inspector
+    public var reviews = false
     public var projectID: String?
     public var sessionID: String?
     public var subAgentID: String?
@@ -129,7 +131,7 @@ public final class WorldController {
         world = w
         let sig = Self.signature(w)
         if sig != campusSignature { campusSignature = sig; Task { await repaintCampus() } }
-        else { campus.updateLife(w) }
+        else { campus.updateLife(w); Task { await showReviews() } }
         if sig != orbitSignature { orbitSignature = sig; Task { await repaintOrbit() } }
         if let f = floor, let p = w.project(id: f.projectID) { Task { await paintFloor(p.withStandingCEO, present: false) } }
         emit()
@@ -143,6 +145,8 @@ public final class WorldController {
             + "|waits:" + w.needsYou.map(\.id).joined(separator: ",")
             // the mine's gems on the shelf, and its portal lamp while a dig runs
             + "|mine:\(w.mine != nil)/\(w.mineLook.lessons)/\(w.mineLook.digging)"
+            // the pile of paper at the Department of Reviews
+            + "|reviews:\(w.reviewLook.waiting + w.reviewLook.ready)"
     }
     static func signature(_ p: Project, now: Date) -> String {
         p.id + "=" + p.sessions.map { "\($0.id.prefix(8))\($0.state(now: now).rawValue.prefix(2))\($0.subAgents.count)\($0.subAgents.filter(\.finished).count)\($0.room(now: now).rawValue.prefix(3))" }.joined()
@@ -183,6 +187,18 @@ public final class WorldController {
         campus.showMine(clerk: clerk, miners: miners, tag: tag)
     }
 
+    /// The plate over the Department of Reviews: after every repaint, and when it changes.
+    private func showReviews(force: Bool = false) async {
+        let look = world.reviewLook, key = "\(look.ready)|\(look.reading ?? "")"
+        guard force || key != reviewsShown else { return }
+        reviewsShown = key
+        let tag = look.ready > 0 ? await engine.tag("\(look.ready) review\(look.ready == 1 ? "" : "s")", sub: "Waits for your Post", state: "wait")
+            : look.reading != nil ? await engine.tag("Reading", sub: look.reading ?? "", state: "work") : nil
+        guard reviewsShown == key else { return }
+        campus.showReviews(tag: tag)
+    }
+    private var reviewsShown = ""
+
     public func repaintCampus() async {
         if painting { needsRepaint = true; return }
         painting = true
@@ -201,6 +217,7 @@ public final class WorldController {
             await loadFigures(npcKeys)
             campus.apply(art, world: world, figures: fig, npcFigures: npcKeys.map { figures[$0.key] })
             await showMine()
+            await showReviews(force: true)
             // the campus was drawn anew: the open slot comes back where its server now sits (racks go problems first)
             if !inOrbit, let id = selection.serverID, let k = world.racks.firstIndex(where: { $0.id == id }) {
                 campus.showSlot(k, name: world.racks[k].name, state: world.racks[k].state.rawValue, animated: false)
@@ -335,6 +352,7 @@ public final class WorldController {
             if key == "engine" { selection.engineRoom = true; selection.level = .provider }
             // the assay office and its headframe: the mine's card
             else if key == "office" || key == "mine" { selection.mine = true; selection.level = .provider; selection.projectID = World.mineID }
+            else if key == "reviews" { selection.reviews = true; selection.level = .provider }
             else if let p = Provider(rawValue: key) { selection.provider = p; selection.level = .provider }
         }
         emit()
@@ -406,6 +424,15 @@ public final class WorldController {
         if !inOrbit { campus.focus(on: "office") }
         decisionFocus = nil
         selection = WorldSelection(); selection.mine = true; selection.level = .provider; selection.projectID = World.mineID
+        emit()
+    }
+
+    /// The Department of Reviews: its card in the inspector.
+    public func openReviews() {
+        if !inOrbit, floor != nil { exitFloor() }
+        if !inOrbit { campus.focus(on: "reviews") }
+        decisionFocus = nil
+        selection = WorldSelection(); selection.reviews = true; selection.level = .provider
         emit()
     }
 
@@ -494,7 +521,7 @@ public final class WorldController {
     public func up() {
         if !inOrbit, selection.serverID != nil, selection.decisionID == nil { select(server: nil); return }
         if selection.decisionID != nil || (!inOrbit && selection.workstreamID != nil) { closeDecision(); return }
-        if selection.mine { if inOrbit { selection = WorldSelection(); emit() } else { focusBuilding(nil) }; return }
+        if selection.mine || selection.reviews { if inOrbit { selection = WorldSelection(); emit() } else { focusBuilding(nil) }; return }
         (current as? WorldScene)?.up()
     }
     /// Debug aid for window shots: a person on the open floor walks to another room.
