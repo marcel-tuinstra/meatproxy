@@ -174,6 +174,10 @@
 
   /* ---------- terrain: a heightfield of tiles ---------- */
   /* tiles: fn(i, j) → null (void) or {h, c (top colour), side, deco: [...top decals], edge (side colour at an island edge)} */
+  // rock in layers: t.strata, [up to this height, colour], the same all over; a layer's edge wavers by a unit or two
+  const strataLayers = (t, lo, h, k) => { const o = []; if (h - lo < 6) return o; let a = -1e9; for (const [z, c] of t.strata) { const b = z + ((k * 7 + Math.round(z)) % 3 - 1) * 1.3, x = Math.max(lo, a), y = Math.min(h, b); if (y > x) o.push([x, y, c]); a = b; } return o; };
+  // rock in bands every 19 up, and moss over its edge (t.bands, t.moss)
+  const bandLayers = (t, lo, h, i, j) => { const o = []; for (let z = Math.ceil((lo - 11) / 19) * 19; z < h; z += 19) { const a = Math.max(lo, z), b = Math.min(h, z + 5 + ((i + j) & 1) * 3); if (b > a) o.push([a, b, E.shade(t.side, .9)]); } if (t.moss && h - lo > 6) { const n = Math.imul(i * 31 + j * 17, 2654435761) >>> 28; o.push([Math.max(lo, h - 3 - n % 6), h, t.moss]); } return o; };
   W.terrain = function (ni, nj, fn, o = {}) {
     const g = [], I0 = o.i0 || 0, J0 = o.j0 || 0;
     for (let i = 0; i < ni; i++) { g[i] = []; for (let j = 0; j < nj; j++) g[i][j] = fn(i + I0, j + J0); }
@@ -182,23 +186,29 @@
     const at = (i, j) => at0(i - I0, j - J0);
     const base = o.base != null ? o.base : -10;
     const s = o.into || this.base;
-    for (let d = 0; d < ni + nj; d++) for (let i0 = 0; i0 <= d; i0++) {
+    for (let d = 0; d < ni + nj; d++) { for (let i0 = 0; i0 <= d; i0++) {
       const i = i0 + I0, j = d - i0 + J0, t = at(i, j);
       if (!t) continue;
-      const h = t.h, nF = at(i, j + 1), nR = at(i + 1, j);
-      const fz = nF ? nF.h : base, rz = nR ? nR.h : base;
+      // a tile of another floating island is no neighbour: this one's edge is an edge, down to its own base
+      const near = q => q && q.isl === t.isl ? q : null, h = t.h, nF = near(at(i, j + 1)), nR = near(at(i + 1, j)), low = t.base != null ? t.base : base;
+      const fz = nF ? nF.h : low, rz = nR ? nR.h : low;
       const edgeCol = t.edge || "#8a6440";
       if (rz < h) {
         const c = nR ? (t.side || t.c) : edgeCol;
         s.push(poly([P(i + 1, j + 1, rz), P(i + 1, j, rz), P(i + 1, j, h), P(i + 1, j + 1, h)], lit(c, NRM.right)));
         if (!nR) { s.push(poly([P(i + 1, j + 1, h - 2.4), P(i + 1, j, h - 2.4), P(i + 1, j, h), P(i + 1, j + 1, h)], lit(t.lip || t.c, NRM.right))); for (const dd of t.edgeDecoR || []) s.push(poly([P(i + 1.003, j + dd[0], dd[1]), P(i + 1.003, j + dd[2], dd[1]), P(i + 1.003, j + dd[2], dd[3]), P(i + 1.003, j + dd[0], dd[3])], paint(dd[4], "right"))); }
         else if (t.kerb) s.push(poly([P(i + 1, j + 1, h - .5), P(i + 1, j, h - .5), P(i + 1, j, h), P(i + 1, j + 1, h)], lit(t.kerb, NRM.right)));
+        // rock: layers at one height all round, and what grows on top hangs a little over the edge
+        if (t.bands) { for (const [z0, z1, c2] of bandLayers(t, rz, h, i, j)) s.push(poly([P(i + 1, j + 1, z0), P(i + 1, j, z0), P(i + 1, j, z1), P(i + 1, j + 1, z1)], lit(c2, NRM.right))); }
+        if (t.strata) for (const [z0, z1, c2] of strataLayers(t, rz, h, j)) s.push(poly([P(i + 1, j + 1, z0), P(i + 1, j, z0), P(i + 1, j, z1), P(i + 1, j + 1, z1)], lit(c2, NRM.right), null, .25));
       }
       if (fz < h) {
         const c = nF ? (t.side || t.c) : edgeCol;
         s.push(poly([P(i, j + 1, fz), P(i + 1, j + 1, fz), P(i + 1, j + 1, h), P(i, j + 1, h)], lit(c, NRM.front)));
         if (!nF) { s.push(poly([P(i, j + 1, h - 2.4), P(i + 1, j + 1, h - 2.4), P(i + 1, j + 1, h), P(i, j + 1, h)], lit(t.lip || t.c, NRM.front))); for (const dd of t.edgeDecoF || []) s.push(poly([P(i + dd[0], j + 1.003, dd[1]), P(i + dd[2], j + 1.003, dd[1]), P(i + dd[2], j + 1.003, dd[3]), P(i + dd[0], j + 1.003, dd[3])], paint(dd[4], "front"))); }
         else if (t.kerb) s.push(poly([P(i, j + 1, h - .5), P(i + 1, j + 1, h - .5), P(i + 1, j + 1, h), P(i, j + 1, h)], lit(t.kerb, NRM.front)));
+        if (t.bands) { for (const [z0, z1, c2] of bandLayers(t, fz, h, j, i)) s.push(poly([P(i, j + 1, z0), P(i + 1, j + 1, z0), P(i + 1, j + 1, z1), P(i, j + 1, z1)], lit(c2, NRM.front))); }
+        if (t.strata) for (const [z0, z1, c2] of strataLayers(t, fz, h, i)) s.push(poly([P(i, j + 1, z0), P(i + 1, j + 1, z0), P(i + 1, j + 1, z1), P(i, j + 1, z1)], lit(c2, NRM.front), null, .25));
       }
       const fill = lit(t.c, NRM.top);
       s.push(poly([P(i, j, h), P(i + 1, j, h), P(i + 1, j + 1, h), P(i, j + 1, h)], fill, null, .35));
@@ -207,6 +217,7 @@
         s.push(poly([P(d[0], d[1], h + .02), P(d[2], d[1], h + .02), P(d[2], d[3], h + .02), P(d[0], d[3], h + .02)], paint(d[4], "top"), d[5] != null ? d[5] : null));
       }
     }
+    if (o.after) o.after(d); }   // what grows on the ground behind a slope is painted before the slope
     return g;
   };
   W.h = function (i, j) { const t = this.grid && this.grid[Math.floor(i)] && this.grid[Math.floor(i)][Math.floor(j)]; return t ? t.h : 0; };
@@ -214,7 +225,7 @@
   W.underside = function (cols, strata, top = -10, into) {
     cols.sort((a, b) => (a.i + a.j) - (b.i + b.j));
     const s = into || this.under;
-    for (const c of cols) { for (const q of boxOps(c.i, c.j, top - c.d, c.i + (c.w || 1), c.j + (c.w || 1), top, c.col || strataCol(strata, top - c.d / 2), {hide: ["top"], deco: c.deco || strataDeco(strata, c, top), seam: 1.1})) s.push(q); }
+    for (const c of cols) { const tp = c.top != null ? c.top : top, st = c.strata || strata; for (const q of boxOps(c.i, c.j, tp - c.d, c.i + (c.w || 1), c.j + (c.w || 1), tp, c.col || strataCol(st, tp - c.d / 2), {hide: ["top"], deco: c.deco || strataDeco(st, c, tp), seam: 1.1})) s.push(q); }
   };
   const strataCol = (st, z) => { for (const [z0, c] of st) if (z >= z0) return c; return st[st.length - 1][1]; };
   function strataDeco(st0, c, top) {

@@ -34,7 +34,8 @@ step is one of:
 - **Moving around:** `next`, `up`, `building:<claude|chatgpt>`, `engine`, `floor:<project id>`, `session:<id>`,
   `decision:<project id>|<D-id>`, `workstream:<project id>|<W-id>`, `zoom:<factor>`.
 - **Mouse and keys:** `hover:x,y`, `click:x,y` and `uiclick:x,y` (the last through the window, so HUD buttons get it).
-- **The campus:** `hour:<h>`, `apart:<tower>`, `mark:<k>`, `life:demo`, `leave:<project id>` (a floor leaves its
+- **The campus:** `hour:<h>`, `clock:<s>` (the island's own clock: the train leaves at 30), `look:<i>:<j>:<scale>` (the
+  camera on a tile), `motion:off` (as with Reduce motion), `apart:<tower>`, `mark:<k>`, `life:demo`, `leave:<project id>` (a floor leaves its
   tower), `devops:<server>` (the DevOps agent at work at that server's rack; `devops:off` ends it).
 - **Settings that change every screen:** `text:larger` (Text size Larger), `keys:off` (single-key shortcuts off).
 - **Waiting:** `wait:<seconds>`.
@@ -67,7 +68,9 @@ in this repository.
 ## The art
 
 The art is generated, not drawn: `Sources/FactoryScenes/Art/src/art/` holds the blocky people (`blocky-cast.js`), the
-props and the ground, and the campus (`blocky-campus.js`). The app runs these scripts in a hidden WebKit view
+props and the ground, and the three islands of Settings › General (`blocky-campus.js`, `blocky-harbour.js`, `blocky-western.js`, with what they share in
+`campus-parts.js`). `campus-motion.js` hands the app what moves on each island (the coast's distance, streams, wires, the
+train); `CampusMotion.swift` moves it, and stands still with Reduce motion on. The app runs these scripts in a hidden WebKit view
 (`ArtEngine`, through `Art/engine.html`). `Art/src/app/engine.js` draws them layer by layer and returns images:
 
 - the ground as one image;

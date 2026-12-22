@@ -7,22 +7,30 @@ import Testing
 /// tools/campus-walk.sh): they go from one thing to do to the next and talk with each other, and nobody ever walks into
 /// anything, anyone or a road.
 struct CampusLocalsTests {
-    static let fixture: (walk: CampusWalk, starts: [CGPoint]) = {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("campus-walk.json")
-        let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any] ?? [:]
+    typealias Island = (walk: CampusWalk, starts: [CGPoint])
+    static let islands: [IslandTheme: Island] = Dictionary(uniqueKeysWithValues: IslandTheme.allCases.map { ($0, load($0)) })
+    static let fixture = islands[.town]!
+    static func json(_ theme: IslandTheme) -> [String: Any] {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent(theme == .town ? "campus-walk.json" : "campus-walk-\(theme.rawValue).json")
+        return (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any] ?? [:]
+    }
+    static func load(_ theme: IslandTheme) -> Island {
+        let d = json(theme)
         let starts = ((d["npcs"] as? [[String: Any]]) ?? []).map { CGPoint(x: num($0["i"]), y: num($0["j"])) }
-        return (CampusWalk(d["walk"] as? [String: Any] ?? [:]), starts)
-    }()
+        return (CampusWalk(d["walk"] as? [String: Any] ?? [:], theme: theme, lanes: d["lanes"]), starts)
+    }
     var life: CampusLocals { CampusLocals(walk: Self.fixture.walk, starts: Self.fixture.starts) }
 
-    @Test func everySpotCanBeReachedAndKeepsOffTheWalkersLanes() throws {
-        let l = life
+    @Test(arguments: IslandTheme.allCases) func everySpotCanBeReachedAndKeepsOffTheWalkersLanes(theme: IslandTheme) throws {
+        let island = Self.islands[theme]!
+        let l = CampusLocals(walk: island.walk, starts: island.starts)
         #expect(l.spots.count >= 25)
-        #expect(l.people.count == Self.fixture.starts.count && l.people.count >= 12)
+        #expect(l.people.count == island.starts.count && l.people.count >= 11)
         let home = try #require(l.spots.first?.from)
         for s in l.spots {
             #expect(l.map.free(s.from), "\(s.act) at \(s.at): its front is in something")
-            #expect(CampusLocals.laneDistance(s.at) >= 0.9 && CampusLocals.laneDistance(s.from) >= 0.9, "\(s.act) at \(s.at) is on a walkers' lane")
+            #expect(l.walk.roads.distance(s.at) >= 0.9 && l.walk.roads.distance(s.from) >= 0.9, "\(s.act) at \(s.at) is on a walkers' lane")
             #expect(l.map.find(home, s.from) != nil, "\(s.act) at \(s.at) cannot be reached")
         }
         // two spots never so close that who stands at one is in the way of who goes to the other
@@ -34,8 +42,9 @@ struct CampusLocalsTests {
     }
 
     /// Six minutes at 30 frames a second, with two of the team walking a lane among them.
-    @Test(arguments: ["", "b", "c", "d"]) func theyWalkTalkAndNeverRunIntoAnything(seed: String) {
-        var l = CampusLocals(walk: Self.fixture.walk, starts: Self.fixture.starts, seed: seed)
+    @Test(arguments: IslandTheme.allCases, ["", "b", "c", "d"]) func theyWalkTalkAndNeverRunIntoAnything(theme: IslandTheme, seed: String) throws {
+        let island = Self.islands[theme]!
+        var l = CampusLocals(walk: island.walk, starts: island.starts, seed: seed)
         var visited = Array(repeating: Set<Int>(), count: l.people.count)
         var talks = 0, wasTalking = Set<Int>()
         var closest = CGFloat.infinity, worstSeat = CGFloat.infinity, nearest = CGFloat.infinity
@@ -44,14 +53,18 @@ struct CampusLocalsTests {
         // how long two on foot were drawn well into each other (one walking through the other), all pairs together
         var through = 0.0
         // two walkers pacing the north sidewalk of the west road (a lane), to and fro
-        var walkers = [CGPoint(x: 12, y: 20.4), CGPoint(x: 26, y: 19.6)], dirs: [CGFloat] = [1, -1], held = [0.0, 0.0]
-        let dt = 1.0 / 30
+        // (in a village, the two lanes of its longest street along i)
+        let street = try #require(l.walk.roads.lanes.filter { abs($0.0.y - $0.1.y) < 0.001 }.max { abs($0.1.x - $0.0.x) < abs($1.1.x - $1.0.x) })
+        let mid = theme == .town ? 20 : street.0.y + (street.1.x > street.0.x ? -0.4 : 0.4)
+        let range = theme == .town ? 11.5...27 : min(street.0.x, street.1.x) + 0.5...max(street.0.x, street.1.x) - 0.5
+        var walkers = [CGPoint(x: range.lowerBound + 0.5, y: mid + 0.4), CGPoint(x: range.upperBound - 1, y: mid - 0.4)], dirs: [CGFloat] = [1, -1], held = [0.0, 0.0]
+        let dt = 1.0 / 30, solids = l.walk.solids
         for frame in 0..<(360 * 30) {
             for n in walkers.indices {
                 let next = CGPoint(x: walkers[n].x + dirs[n] * 0.1, y: walkers[n].y)
                 // as the scene does: a walker held up for long by one of them only keeps its distance on the ground
                 if !l.inWay(walkers[n], to: next, groundOnly: held[n] > CampusScene.localPatience) { walkers[n].x += dirs[n] * CGFloat(dt); held[n] = 0 } else { held[n] += dt }
-                if walkers[n].x > 27 || walkers[n].x < 11.5 { dirs[n] *= -1 }
+                if walkers[n].x > range.upperBound { dirs[n] = -1 } else if walkers[n].x < range.lowerBound { dirs[n] = 1 }
             }
             let before = l.people.map(\.pos)
             l.step(dt, walkers: walkers)
@@ -61,10 +74,15 @@ struct CampusLocalsTests {
                 if p.mode == .chat { wasTalking.insert(k) } else { wasTalking.remove(k) }
                 // on foot: on open ground (never in a road but on a zebra, never in water or off the island), clear of what stands
                 if [.walk, .stand, .chat].contains(p.mode) {
-                    let gap = l.walk.solids.map { r in hypot(max(r.minX - p.pos.x, 0, p.pos.x - r.maxX), max(r.minY - p.pos.y, 0, p.pos.y - r.maxY)) }.min() ?? 9
+                    // (an #expect for each of a hundred thousand steps is most of the time this takes: only a miss is recorded)
+                    var gap: CGFloat = 9
+                    for r in solids where r.minX - p.pos.x < 1 && p.pos.x - r.maxX < 1 && r.minY - p.pos.y < 1 && p.pos.y - r.maxY < 1 {
+                        gap = min(gap, hypot(max(r.minX - p.pos.x, 0, p.pos.x - r.maxX), max(r.minY - p.pos.y, 0, p.pos.y - r.maxY)))
+                    }
                     nearest = min(nearest, gap)
-                    #expect(gap >= 0.12, "\(p.key) in something at \(p.pos), frame \(frame)")
-                    #expect([1, 2].contains(l.walk.tile(p.pos)), "\(p.key) off the ground at \(p.pos), frame \(frame)")
+                    if gap < 0.12 { Issue.record("\(p.key) in something at \(p.pos), frame \(frame)") }
+                    let tile = l.walk.tile(p.pos)
+                    if tile != 1, tile != 2 { Issue.record("\(p.key) off the ground at \(p.pos), frame \(frame)") }
                 }
                 // somebody walking who has not moved for long is stuck
                 if p.mode == .walk, hypot(p.pos.x - before[k].x, p.pos.y - before[k].y) < 0.0001 { stuck[k] += dt } else { stuck[k] = 0 }
@@ -88,7 +106,7 @@ struct CampusLocalsTests {
             for key in over.keys where !overNow.contains(key) { over[key] = 0 }
             longestOver = max(longestOver, over.values.max() ?? 0)
         }
-        print("locals \(seed): closest \(closest), to a thing \(nearest), longest one over another \(longestOver), through \(through)")
+        print("locals \(theme.rawValue) \(seed): closest \(closest), to a thing \(nearest), longest one over another \(longestOver), through \(through), talks \(talks)")
         #expect(closest >= 0.58, "two came within \(closest) of each other")
         #expect(longestOver < 1.5, "two stood one over the other on screen for \(longestOver) s")
         // 6 Dec: nobody walks through anybody on screen (a step away along the line of sight used to)

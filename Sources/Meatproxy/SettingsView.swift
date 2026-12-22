@@ -1,6 +1,7 @@
 import SwiftUI
 import FactoryCore
 import FactoryCollector
+import FactoryScenes
 
 /// Settings (E8): a sheet in the same floating frame as every panel, 760 wide, over the dimmed world. Its tabs belong
 /// to it (D10): General, Sources, Projects, Server room and Privacy. Every tab uses one row pattern: a title and a line
@@ -83,6 +84,11 @@ private struct GeneralSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             RowCard(title: "Campus") {
+                FieldRow(title: "Island", text: model.island.line + ".") {
+                    LiftedSegments(items: IslandTheme.allCases.map { .init(id: $0, title: $0.title) }, selected: model.island) { model.island = $0 }
+                        .accessibilityLabel("Island")
+                }
+                RowDivider()
                 SwitchRow("Chats floor", "Chats outside a project share one floor.",
                           isOn: Binding(get: { model.projectSettings.showChats }, set: { model.setShowChats($0) }))
                 RowDivider()

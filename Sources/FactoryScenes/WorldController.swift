@@ -52,6 +52,8 @@ public final class WorldController {
     private var painting = false
     /// the campus is painted by moonlight (A8)
     private var campusNight = false
+    /// which island the campus is (Settings): another one is painted at once
+    public var theme = IslandTheme.town { didSet { if theme != oldValue, campus.isPainted || painting { Task { await self.repaintCampus() } } } }
     private var needsRepaint = false
     private var needsIndex = -1
     /// the question you asked to see; it stays while you are at its project's level, so a fly there does not drop it
@@ -173,9 +175,9 @@ public final class WorldController {
     /// The mine's people (the clerk, the miners) and, while proposals wait, its plate: after every repaint.
     private func showMine() async {
         guard let m = campus.art?.mine else { return }
-        let clerk = try? await engine.figure(named: m.clerk?.name ?? "clerk")
+        let clerk = try? await engine.figure(named: m.clerk?.name ?? "clerk", theme: theme)
         var miners: [Figure?] = []
-        if world.mineLook.digging { for s in m.spots.prefix(2) { miners.append(try? await engine.figure(named: s.name, specs: Figure.minerSpecs)) } }
+        if world.mineLook.digging { for s in m.spots.prefix(2) { miners.append(try? await engine.figure(named: s.name, theme: theme, specs: Figure.minerSpecs)) } }
         let open = world.mine?.factory?.openDecisions.count ?? 0
         let tag = open > 0 ? await engine.tag("\(open) proposal\(open == 1 ? "" : "s")", sub: "Assay office", state: "wait") : nil
         campus.showMine(clerk: clerk, miners: miners, tag: tag)
@@ -187,7 +189,7 @@ public final class WorldController {
         if !campus.isPainted { onStatus?("Building the campus…") }
         do {
             let started = Date()
-            let art = try await engine.campus(world, night: campusNight)
+            let art = try await engine.campus(world, theme: theme, night: campusNight)
             if WindowShotLog.on { print("campus painted in \(Int(Date().timeIntervalSince(started) * 1000)) ms (art engine \(art.timing))\(art.night ? ", by moonlight" : "")") }
             // a few of the team walk the roads: the most recent sessions
             let walkers = world.projects.flatMap { p in p.sessions.map { (p, $0) } }.sorted { $0.1.lastAt > $1.1.lastAt }.prefix(CampusScene.walkerCount).map { $0.0.cast(of: $0.1) }

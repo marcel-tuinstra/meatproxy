@@ -8,9 +8,18 @@ public struct CampusWalk {
     public var ni = 0, nj = 0, tiles: [UInt8] = [], heights: [CGFloat] = []
     public var solids: [CGRect] = []
     public var spots: [CampusLocals.Spot] = []
+    /// the team's lanes, which the campus's own people cross but do not stroll along
+    public var roads = WalkerRoads.town
+    /// the town's roads lie lower than its sidewalks; a village's ground says how high it is itself
+    public var ownHeights = false
 
     public init() {}
-    init(_ d: [String: Any]) {
+    /// `lanes`: the middle lines of a village's streets, as the art gives them (the town's roads are CampusRoads)
+    init(_ d: [String: Any], theme: IslandTheme = .town, lanes: Any? = nil) {
+        if theme != .town {
+            roads = WalkerRoads(streets: ((lanes as? [[Any]]) ?? []).filter { $0.count == 2 }.map { (point($0[0]), point($0[1])) })
+            ownHeights = true
+        }
         ni = Int(num(d["ni"])); nj = Int(num(d["nj"]))
         tiles = Array((d["tiles"] as? String ?? "").utf8).map { $0 &- 48 }
         heights = ((d["heights"] as? [Any]) ?? []).map(num)
@@ -33,6 +42,8 @@ public struct CampusWalk {
         let i = min(max(Int(p.x.rounded(.down)), 0), ni - 1), j = min(max(Int(p.y.rounded(.down)), 0), nj - 1)
         return i * nj + j < heights.count && i >= 0 && j >= 0 ? heights[i * nj + j] : 0
     }
+    /// How high the ground is where the team walks.
+    public func roadHeight(_ p: CGPoint) -> CGFloat { ownHeights ? height(p) : CampusRoads.height(p.x, p.y) }
 }
 
 extension FloorWalkMap {
@@ -50,7 +61,7 @@ extension FloorWalkMap {
             let p = CGPoint(x: (CGFloat(x) + 0.5) * cell, y: (CGFloat(y) + 0.5) * cell)
             let t = near.map { c.tile(CGPoint(x: p.x + $0.x, y: p.y + $0.y)) }
             guard t.allSatisfy({ $0 == 1 || $0 == 2 }), far.allSatisfy({ c.tile(CGPoint(x: p.x + $0.x, y: p.y + $0.y)) != 0 }) else { continue }
-            grid[y * w + x] = t.contains(2) || CampusLocals.laneDistance(p) < 0.55 ? 1 : 0
+            grid[y * w + x] = t.contains(2) || c.roads.distance(p) < 0.55 ? 1 : 0
         } }
         for r in c.solids {
             mark(r.insetBy(dx: -margin, dy: -margin), 1)
@@ -216,15 +227,7 @@ public struct CampusLocals {
     static let aside = ["down": "right", "right": "down", "left": "down", "up": "left"]
     static func looksAside(t: Double) -> Bool { t.truncatingRemainder(dividingBy: 12) >= 8.5 }
 
-    // MARK: the walkers' lanes
-
-    /// How far p is from the nearest of the walkers' lanes (CampusRoads), in tiles.
-    static func laneDistance(_ p: CGPoint) -> CGFloat { lanes.map { segment(p, $0.0, $0.1) }.min() ?? .infinity }
-    static let lanes: [(CGPoint, CGPoint)] = {
-        var l = CampusRoads.arms.flatMap { [($0.inStart, $0.inEnd), ($0.outStart, $0.outEnd)] }
-        for k in CampusRoads.loop.indices { l.append((CampusRoads.loop[k], CampusRoads.loop[(k + 1) % CampusRoads.loop.count])) }
-        return l
-    }()
+    /// How far p is from a straight piece along i or j.
     static func segment(_ p: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
         let dx = max(min(a.x, b.x) - p.x, 0, p.x - max(a.x, b.x)), dy = max(min(a.y, b.y) - p.y, 0, p.y - max(a.y, b.y))
         return hypot(dx, dy)
@@ -481,7 +484,7 @@ public struct CampusLocals {
         // the one they just talked with, they do not go and see again right away
         var lastHost: Int?
         if case .meet(let h, _) = last { lastHost = h }
-        if people[k].rng.next() < 0.35, let (h, at) = someoneToSee(k, not: lastHost), let way = map.find(me, at) {
+        if people[k].rng.next() < (walk.ownHeights ? 0.5 : 0.35), let (h, at) = someoneToSee(k, not: lastHost), let way = map.find(me, at) {
             people[k].goal = .meet(h, at); people[k].path = trim(way, at: me) + [at]
             people[h].visitor = k
             return
@@ -523,10 +526,11 @@ public struct CampusLocals {
     /// Someone at a spot (not talking, nobody on the way to them) with a free place to stand and talk to them, a talk's
     /// width off, square to them: in front of a bench for who sits.
     private func someoneToSee(_ k: Int, not skip: Int?) -> (Int, CGPoint)? {
-        let me = people[k].pos
+        // (a village lies wider apart than the town's plaza: they walk further to see someone)
+        let me = people[k].pos, far: CGFloat = walk.ownHeights ? 30 : 16
         let hosts = people.indices.filter { h in
             h != k && h != skip && people[h].talk == nil && people[h].visitor == nil && [.sit, .stand].contains(people[h].mode)
-                && people[h].spot != nil && hypot(people[h].pos.x - me.x, people[h].pos.y - me.y) < 16
+                && people[h].spot != nil && hypot(people[h].pos.x - me.x, people[h].pos.y - me.y) < far
                 && people[h].until - clock > 4
         }
         guard !hosts.isEmpty else { return nil }
@@ -552,7 +556,7 @@ public struct CampusLocals {
             options.sort { ($0.x + $0.y) < ($1.x + $1.y) }
         }
         let at = options.first { p in
-            (sp.seated ? map.free(p) : map.open(p)) && walk.tile(p) == 1 && Self.laneDistance(p) >= 0.9
+            (sp.seated ? map.free(p) : map.open(p)) && walk.tile(p) == 1 && walk.roads.distance(p) >= 0.9
                 && !spots.enumerated().contains { n, s in n != people[h].spot && (hypot(s.from.x - p.x, s.from.y - p.y) < 0.8 || hypot(s.at.x - p.x, s.at.y - p.y) < 0.8) }
                 && !crowded(p, except: k, host: h)
         }

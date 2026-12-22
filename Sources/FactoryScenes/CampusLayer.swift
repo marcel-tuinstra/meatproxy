@@ -22,9 +22,20 @@ extension CampusScene {
         }
         """)
 
+    /// What mapShader makes of one colour.
+    static func mapGrey(_ c: SKColor) -> SKColor {
+        guard let c = c.usingColorSpace(.deviceRGB) else { return c }
+        let l = (c.redComponent * 0.3 + c.greenComponent * 0.59 + c.blueComponent * 0.11) * 0.78
+        func mix(_ v: CGFloat, _ k: CGFloat) -> CGFloat { v * 0.12 + l * k * 0.88 }
+        return SKColor(deviceRed: mix(c.redComponent, 0.96), green: mix(c.greenComponent, 0.98), blue: mix(c.blueComponent, 1.06), alpha: 1)
+    }
+
     /// Greys the world's sprites, or gives them their colour back.
     func greyWorld(_ on: Bool) {
         content.enumerateChildNodes(withName: "//*") { n, _ in (n as? SKSpriteNode).map { s in if s.blendMode == .alpha { s.shader = on ? Self.mapShader : nil } } }
+        // the sea or the desert behind it all is a plain colour without a texture (the shader would find white there):
+        // the same grey, worked out here
+        if let c = art?.sea { skyNode?.shader = nil; skyNode?.color = on ? Self.mapGrey(c) : c }
     }
 
     func drawStatusLayer(_ world: World) {
@@ -35,6 +46,7 @@ extension CampusScene {
         life.layerNodes = []; life.layerLamps = []
         guard art != nil else { return }
         greyWorld(life.layerOn)
+        paintMotion()
         guard life.layerOn else { return }
         let now = world.now
         var pins: [(key: String, at: CGPoint?, state: ServiceStatus.State, title: String, word: String, line: String)] = []
@@ -73,7 +85,7 @@ extension CampusScene {
             // a pool of the state's colour under the building (once per building: the worst wins, it comes first below)
             if !lit.contains(pin.key), let fp = art?.footprints[pin.key == "fountain" ? "fountain" : "building:" + pin.key] {
                 lit.insert(pin.key)
-                let c = project(fp.midX, fp.midY)
+                let c = project(fp.midX, fp.midY, ground(pin.key == "fountain" ? "fountain" : "building:" + pin.key))
                 let g = glow(c, size: CGSize(width: (fp.width + fp.height) * 16 * 1.6, height: (fp.width + fp.height) * 8 * 1.6), color: col)
                 g.alpha = pin.state == .ok ? 0.35 : 0.6; g.zPosition = -1
                 layer.addChild(g)

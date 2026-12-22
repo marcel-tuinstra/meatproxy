@@ -4,7 +4,7 @@
    canopy, roof gear, and facades with depth (recessed windows, sills, lintels). */
 (function () {
   const K = window.WorldKit, Pr = window.Props, P = K.P, shade = K.shade, tint = K.tint, rnd = Pr.rnd;
-  const G = {}, Bd = {};
+  const G = {}, Bd = {}, HS = (i, j) => (Math.imul(i + 11, 73856093) ^ Math.imul(j + 7, 19349663)) >>> 9;
 
   G.map = function (NI, NJ) {
     const m = {NI, NJ, t: [], meta: []};
@@ -45,18 +45,20 @@
   };
 
   /* the terrain from the map, with a theme of colours */
-  G.terrain = function (W, m, th) {
+  /* a tile's meta may carry the floating island it belongs to: isl (its name), z (its height), th (its own colours) */
+  G.terrain = function (W, m, th0, o = {}) {
     const r = rnd("terr" + m.NI);
-    const H = {grass: 1, walk: 1.6, road: -1.4, path: 1.15, plaza: 1.8, water: -5, soil: 1.2, lot: 1.3, court: 1.7, deck: 2.2, yard: 1.6, sand: 1};
+    const H = {grass: 1, walk: 1.6, road: -1.4, path: 1.15, plaza: 1.8, water: -5, soil: 1.2, lot: 1.3, court: 1.7, deck: 2.2, yard: 1.6, sand: 1, jungle: 1, rock: 1};
     W.terrain(m.NI, m.NJ, (i, j) => {
-      const t = m.t[i][j], mt = m.meta[i][j];
+      const t = m.t[i][j], mt = m.meta[i][j], th = mt.th || th0, z0 = mt.z || 0;
       if (t === "void") return null;
       const deco = [];
       let c, side, kerb;
       if (t === "grass") {
-        c = (i * 7 + j * 3) % 5 ? th.grass[0] : th.grass[1];
-        if ((i * 13 + j * 7) % 3 === 0) deco.push([i + .2 + r() * .5, j + .2 + r() * .5, 0, 0, th.grassDark || shade(c, .92)]);
-        if ((i * 31 + j * 17) % 13 === 0) { const a = i + .25 + r() * .5, b = j + .25 + r() * .5; deco.push([a, b, a + .1, b + .1, th.flowers[(i + j) % th.flowers.length]]); }
+        c = HS(i, j) % 5 ? th.grass[0] : th.grass[1];
+        if (HS(j, i) % 3 === 0) deco.push([i + .2 + r() * .5, j + .2 + r() * .5, 0, 0, th.grassDark || shade(c, .92)]);
+        if (HS(i + 3, j) % 13 === 0) { const a = i + .25 + r() * .5, b = j + .25 + r() * .5; deco.push([a, b, a + .1, b + .1, th.flowers[(i + j) % th.flowers.length]]); }
+        if (mt.bloom) for (let q = 0; q < 3; q++) { const a = i + .08 + r() * .75, b = j + .08 + r() * .75; deco.push([a, b, a + .13, b + .13, mt.bloom[(q + i + j) % mt.bloom.length]]); }
         deco.forEach(d => { if (d[2] === 0) { d[2] = d[0] + .14; d[3] = d[1] + .08; } });
       } else if (t === "walk") {
         c = th.walk; kerb = th.kerb; side = th.kerbSide || "#8e8678";
@@ -78,7 +80,7 @@
         if (mt.arrow) deco.push(...mt.arrow);
       } else if (t === "path") {
         c = th.path; side = shade(th.path, .9);
-        if ((i * 11 + j * 7) % 3 === 0) deco.push([i + .3, j + .2, i + .4, j + .3, shade(th.path, .86)], [i + .7, j + .6, i + .78, j + .68, tint(th.path, .2)]);
+        if (HS(i, j) % 4 === 0) deco.push([i + .3, j + .2, i + .4, j + .3, shade(th.path, .86)], [i + .7, j + .6, i + .78, j + .68, tint(th.path, .2)]);
       } else if (t === "plaza") {
         c = (i + j) % 2 ? th.plaza[0] : th.plaza[1]; kerb = th.kerb;
         if (mt.inlay) c = mt.inlay;
@@ -89,42 +91,50 @@
       else if (t === "court") { c = mt.c || th.court || "#c97a5a"; }
       else if (t === "deck") { c = th.deck || "#a8743a"; deco.push([i, j + .24, i + 1, j + .27, shade(c, .8)], [i, j + .49, i + 1, j + .52, shade(c, .8)], [i, j + .74, i + 1, j + .77, shade(c, .8)]); }
       else if (t === "yard") { c = (i + j) % 2 ? th.yard[0] : th.yard[1]; deco.push([i, j, i + .02, j + 1, shade(c, .85)], [i, j, i + 1, j + .02, shade(c, .85)]); }
-      else if (t === "sand") { c = th.sand || "#e2cf9a"; }
-      const h = mt.h != null ? mt.h : H[t];
-      if (t !== "water" && (m.get(i, j + 1) === "water" || m.get(i + 1, j) === "water")) side = th.bank || "#7a6248";
+      else if (t === "sand") { c = th.sand || "#e2cf9a"; if (HS(j, i) % 5 === 0) { const a = i + .1 + r() * .6, b = j + .1 + r() * .7; deco.push([a, b, a + .16, b + .08, shade(mt.c || c, .9)]); } }
+      else if (t === "jungle") { c = HS(i, j) % 4 ? th.jungle[0] : th.jungle[1]; }
+      else if (t === "rock") { c = "#8d8078"; if ((i * 5 + j * 3) % 4 === 0) deco.push([i + .2, j + .3, i + .6, j + .6, shade(mt.c || c, .92)]); }
+      if (mt.c && t !== "court") { c = mt.c; if (mt.bare) deco.length = 0; }
+      if (mt.deco) deco.push(...mt.deco);
+      if (mt.side) { side = mt.side; if (t === "grass" && !mt.bare) kerb = c; }
+      const h = z0 + (mt.h != null ? mt.h : H[t]);
+      if (t !== "water" && (m.get(i, j + 1) === "water" || m.get(i + 1, j) === "water")) side = mt.side || th.bank || "#7a6248";
       // where grass meets the island edge it has a lip; the edge itself is earth with a few stones
-      const hsh = (i * 73 + j * 151) % 97, ed = [];
+      const hsh = th.clean ? 94 : (i * 73 + j * 151) % 97, ed = [];
       if (hsh % 3 === 0) ed.push([.1 + (hsh % 7) * .1, -4 - (hsh % 5), .3 + (hsh % 7) * .1, -2.6 - (hsh % 3), "#6e4c30"]);
       if (hsh % 4 === 1) ed.push([.05 + (hsh % 5) * .15, -9 - (hsh % 4), .2 + (hsh % 5) * .15, -7 - (hsh % 3), "#a07a52"]);
       if (hsh % 5 === 2) ed.push([.3 + (hsh % 4) * .1, -6, .38 + (hsh % 4) * .1, -5.2, "#8a8076"]);
-      return {h, c, side: side || shade(c, .9), kerb, deco, edge: th.edge, lip: th.grass[0], edgeDecoF: ed, edgeDecoR: ed};
-    }, {base: -12});
+      if (z0) for (const e of ed) { e[1] += z0; e[3] += z0; }
+      return {h, isl: mt.isl, base: mt.base != null ? mt.base : z0 - 12, c, side: side || shade(c, .9), bands: mt.bands, moss: mt.moss, strata: mt.strata, kerb, deco, edge: mt.edge || th.edge, lip: mt.lip || (t === "water" ? "#4a90d4" : th.grass[0]), edgeDecoF: ed, edgeDecoR: ed};
+    }, {base: -12, after: o.after});
   };
 
   /* the underside: columns that hang deeper towards the middle, rock strata, roots */
-  G.underside = function (W, m, th, o = {}) {
-    const {NI, NJ} = m, dist = [], q = [];
+  G.underside = function (W, m, th0, o = {}) {
+    const {NI, NJ} = m, dist = [], q = [], isl = (i, j) => m.get(i, j) === "void" ? null : m.meta[i][j].isl || "all", off = (i, j, a, b) => isl(i + a, j + b) !== isl(i, j);
     for (let i = 0; i < NI; i++) { dist[i] = []; for (let j = 0; j < NJ; j++) { dist[i][j] = m.t[i][j] === "void" ? -1 : 1e9; } }
-    for (let i = 0; i < NI; i++) for (let j = 0; j < NJ; j++) if (dist[i][j] > 0) { const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => m.get(i + a, j + b) === "void"); if (edge) { dist[i][j] = 0; q.push([i, j]); } }
-    while (q.length) { const [i, j] = q.shift(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, y = j + b; if (x >= 0 && y >= 0 && x < NI && y < NJ && dist[x][y] > dist[i][j] + 1) { dist[x][y] = dist[i][j] + 1; q.push([x, y]); } } }
+    for (let i = 0; i < NI; i++) for (let j = 0; j < NJ; j++) if (dist[i][j] > 0) { const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => off(i, j, a, b)); if (edge) { dist[i][j] = 0; q.push([i, j]); } }
+    while (q.length) { const [i, j] = q.shift(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, y = j + b; if (x >= 0 && y >= 0 && x < NI && y < NJ && !off(i, j, a, b) && dist[x][y] > dist[i][j] + 1) { dist[x][y] = dist[i][j] + 1; q.push([x, y]); } } }
     const r = rnd("und" + NI), cols = [], crystals = [];
-    const maxD = o.maxD || 260, step = o.step || 6;
+    const all = o;
     for (let i = 0; i < NI; i++) for (let j = 0; j < NJ; j++) {
       const dd = dist[i][j];
       if (dd < 0) continue;
+      const mt = m.meta[i][j], z0 = mt.z || 0, th = mt.th || th0, o = Object.assign({}, all, (all.per || {})[mt.isl]), maxD = o.maxD || 260, step = o.step || 6;
       let d = 12 + (o.lin ? dd * o.lin : Math.sqrt(dd) * (o.k || 34)) + r() * 16;
       for (const [ci, cj, cr, ch] of o.spikes || []) { const e = Math.hypot(i - ci, j - cj); if (e < cr) d += ch * (1 - e / cr) * (1 - e / cr); }
       // a wall: columns hung at least this deep, so the rock there is one flat face (the mine's portal goes in it)
       for (const [a0, b0, a1, b1, wd] of o.walls || []) if (i >= a0 && i <= a1 && j >= b0 && j <= b1) d = Math.max(d, wd);
       d = Math.min(maxD, Math.round(d / step) * step);
-      const extra = []; const c = {}; 
-      if (dd <= 1 && r() < .2) { const f2 = m.get(i, j + 1) === "void" ? "front" : "right", base0 = (f2 === "front" ? i : j); let a = base0 + .15 + r() * .6, z = -12; const segs = 2 + Math.floor(r() * 3), col = ["#5e3e28", "#6e4a30", "#4e3420"][Math.floor(r() * 3)];
+      const extra = []; const c = {};
+      if (o.depths) o.depths.push([i, j, d, dd]);
+      if (dd <= 1 && r() < .2 && !th.clean) { const f2 = off(i, j, 0, 1) ? "front" : "right", base0 = (f2 === "front" ? i : j); let a = base0 + .15 + r() * .6, z = z0 - 12; const segs = 2 + Math.floor(r() * 3), col = ["#5e3e28", "#6e4a30", "#4e3420"][Math.floor(r() * 3)];
         for (let q = 0; q < segs; q++) { const L = 3 + r() * 7, w = .05 + r() * .06; extra.push({f: f2, r: [a, z - L, a + w, z, col]}); z -= L; a = Math.min(base0 + .9, Math.max(base0 + .05, a + (r() < .5 ? -.08 : .08))); } }
-      if (o.vines && dd <= 1 && r() < .3) { const a = (m.get(i, j + 1) === "void" ? i : j) + .15 + r() * .6, L = 18 + r() * 34, f2 = m.get(i, j + 1) === "void" ? "front" : "right"; extra.push({f: f2, r: [a, -12 - L, a + .07, -10, o.vines]}); for (let q = 6; q < L; q += 7) extra.push({f: f2, r: [a - .06, -12 - q, a + .13, -12 - q + 2, q % 14 ? o.vines : "!#ff8ac8"]}); }
-      if (r() < .12) { const a = .2 + r() * .5, zz = -24 - r() * Math.max(10, d - 30); extra.push({f: "front", r: [i + a, zz, i + a + .22, zz + 2.4, th.stone || "#7a6a78"]}); }
-      cols.push({i, j, d, extra});
+      if (o.vines && dd <= 1 && r() < .3) { const a = (off(i, j, 0, 1) ? i : j) + .15 + r() * .6, L = 18 + r() * 34, f2 = off(i, j, 0, 1) ? "front" : "right"; extra.push({f: f2, r: [a, z0 - 12 - L, a + .07, z0 - 10, o.vines]}); for (let q = 6; q < L; q += 7) extra.push({f: f2, r: [a - .06, z0 - 12 - q, a + .13, z0 - 12 - q + 2, q % 14 ? o.vines : "!#ff8ac8"]}); }
+      if (r() < .12) { const a = .2 + r() * .5, zz = z0 - 24 - r() * Math.max(10, d - 30); extra.push({f: "front", r: [i + a, zz, i + a + .22, zz + 2.4, th.stone || "#7a6a78"]}); }
+      cols.push({i, j, d, extra, top: z0 - 12, strata: z0 || mt.th ? th.strata.map(([z, c]) => [z + z0, c]) : null});
     }
-    W.underside(cols, th.strata, -12);
+    W.underside(cols, th0.strata, -12);
     return dist;
   };
 
@@ -171,7 +181,8 @@
      gets a sill below and a lintel above. face 'front' runs along i at j = at, 'right' along j at i = at.
      wins: [[a0, a1], ...] window spans along the face; zw0..zw1 the glass; glass: decals for the glass per window */
   Bd.deepWall = function (W, face, a0, a1, at, z0, z1, wins, zw0, zw1, o) {
-    const r = o.r || .16, col = o.col, frame = o.frame, sill = o.sill || o.trim, B = (a, b, za, zb, c, opt) => face === "front" ? W.box(a, at - r, za, b, at, zb, c, opt) : W.box(at - r, a, za, at, b, zb, c, opt);
+    const r = o.r || .16, col = o.col, frame = o.frame, sill = o.sill || o.trim, courses = (a, b, za, zb) => { const q = []; for (let y = Math.ceil((za + .6) / o.lap[1]) * o.lap[1]; y < zb - .5; y += o.lap[1]) q.push([a, y, b, y + .5, o.lap[0]]); return {deco: {[face === "front" ? "front" : "right"]: q}}; },
+      B = (a, b, za, zb, c, opt) => { if (o.lap && !opt) opt = courses(a, b, za, zb); return face === "front" ? W.box(a, at - r, za, b, at, zb, c, opt) : W.box(at - r, a, za, at, b, zb, c, opt); };
     wins = wins.slice().sort((p, q) => p[0] - q[0]);
     // the recessed back wall with the glass on it
     const glass = [];

@@ -6,14 +6,18 @@
 <div id="out"></div>
 <!-- The campus as the app paints it, from the same scripts as Art/engine.html, onto one canvas: the far things, the
      underside, the ground with its shadows and water, the objects and the campus's people by depth, and at night the
-     light on top. Demo data. Query: ?night=1 · R=<pixels per unit> · crop=i0,j0,i1,j1 (tiles) · cropz=z0,z1 (default -140,90) ·
-     dig=1 (the mine digging) · lessons=<n> · waiting=<n> · npcs=0 · dump=1 -->
+     light on top. Demo data. Query: ?theme=town|harbour|western · night=1 · R=<pixels per unit> · crop=i0,j0,i1,j1 (tiles) · cropz=z0,z1 (default -140,90) ·
+     dig=1 (the mine digging) · lessons=<n> · waiting=<n lessons> · quests=<n that wait for you, 0 too> · reviews=<n waiting> · busy=<reviewers> · npcs=0 · signs=0 · sky=<hex> · dump=1 -->
 <script src="../Sources/FactoryScenes/Art/src/art/blocky-cast.js"></script>
 <script src="../Sources/FactoryScenes/Art/src/art/world-kit.js"></script>
 <script src="../Sources/FactoryScenes/Art/src/art/world-props.js"></script>
 <script src="../Sources/FactoryScenes/Art/src/art/world-ground.js"></script>
 <script src="../Sources/FactoryScenes/Art/src/art/blocky-world.js"></script>
+<script src="../Sources/FactoryScenes/Art/src/art/campus-parts.js"></script>
+<script src="../Sources/FactoryScenes/Art/src/art/campus-motion.js"></script>
 <script src="../Sources/FactoryScenes/Art/src/art/blocky-campus.js"></script>
+<script src="../Sources/FactoryScenes/Art/src/art/blocky-harbour.js"></script>
+<script src="../Sources/FactoryScenes/Art/src/art/blocky-western.js"></script>
 <script>
 (function () {
   const q = new URLSearchParams(location.search), K = WorldKit, BC = BlockyCast;
@@ -22,18 +26,19 @@
   svg.style.position = "absolute"; svg.style.left = "-99999px"; document.body.appendChild(svg);
   const storey = (name, kind, wait) => ({name, kind, wait: !!wait});
   const demo = {
-    claude: [storey("Pebble Puzzles", "factory", true), storey("Recipe Box", "project"), storey("Harbor API", "factory"), storey("Chats", "chats"), storey("Notes", "project")],
-    chatgpt: [storey("Field Kit", "project"), storey("Chats", "chats", true)],
-    waiting: 3, quests: [], racks: [{state: "ok"}, {state: "ok"}, {state: "warn"}], night,
-    mine: {lessons: +(q.get("lessons") || 3), waiting: +(q.get("waiting") || 2), digging: q.get("dig") === "1"}
+    claude: q.get("one") === "1" ? [storey("Notes", "project")] : q.get("tall") === "1" ? Array.from({length: 9}, (_, k) => storey("Project " + k, k % 3 ? "project" : "factory", k === 2)) : [storey("Pebble Puzzles", "factory", true), storey("Recipe Box", "project"), storey("Harbor API", "factory"), storey("Chats", "chats"), storey("Notes", "project")],
+    chatgpt: q.get("one") === "1" ? [storey("Chats", "chats")] : q.get("tall") === "1" ? Array.from({length: 7}, (_, k) => storey("Thing " + k, "project")) : [storey("Field Kit", "project"), storey("Chats", "chats", true)],
+    waiting: +(q.get("quests") || 3), quests: +(q.get("quests") || 3) ? ["Merge harbor-api", "Pick a logo"].slice(0, +(q.get("quests") || 3)) : [], racks: [{state: "ok"}, {state: "ok"}, {state: "warn"}], night,
+    mine: {lessons: +(q.get("lessons") || 3), waiting: +(q.get("waiting") || 2), digging: q.get("dig") === "1"},
+    ...(q.get("reviews") ? {reviews: {waiting: +q.get("reviews"), busy: +(q.get("busy") || 4)}} : {})
   };
   const t0 = performance.now();
-  const c = BlockyWorld.campus(svg, demo), p = c.parts;
+  const c = BlockyWorld.islands[q.get("theme") || "town"].campus(svg, demo), p = c.parts;
   // the campus's people, as the app stands them (a still frame of their loop)
-  const extra = [];
+  const extra = [], depth = (i, j) => { let k = i + j + .3; for (const b of p.boxes) if ((i >= b.i1 || j >= b.j1) && i > b.i0 - 1 && j > b.j0 - 1) k = Math.max(k, b.key + .01); return k; };   // (ArtEngine.swift, depthKey)
   if (q.get("npcs") !== "0") for (const n of [...(p.npcs || []), ...(p.workers || [])]) {
     const w = new K.World(); w.fig(BC.person(n.role, n.seed), {pose: n.pose, view: n.view, mood: n.mood}, n.i, n.j, n.z);
-    extra.push({ops: K.World.merge(w).ops, key: n.i + n.j + .4});
+    extra.push({ops: K.World.merge(w).ops, key: depth(n.i, n.j)});
   }
   // the mine: the clerk between the office and its front; the miners at the portal while a dig runs
   const M = p.mine || {}, keyOf = id => (p.objs.find(o => o.id === id) || {}).key;
@@ -43,7 +48,7 @@
   if (demo.mine.digging) for (const n of M.spots || []) { person(n, keyOf("mine:portal") + .005); if (night) { const h = K.P(n.i + .3, n.j + .3, n.z + 24); p.light.push(["g", h[0], h[1], 14, 14, "#fff0b0", .8]); } }
   // (the wheel's other turns are frames the app swaps in)
   const objs = [...p.objs.filter(o => !(o.id || "").startsWith("mine:wheel:")), ...extra].sort((a, b) => a.key - b.key);
-  let box = p.view;
+  let box = q.get("frame") === "world" ? p.world : p.view;
   if (q.get("crop")) {
     const [i0, j0, i1, j1] = q.get("crop").split(",").map(Number), pts = [];
     for (const i of [i0, i1]) for (const j of [j0, j1]) for (const z of (q.get("cropz") || "-140,90").split(",").map(Number)) pts.push(K.P(i, j, z));
@@ -51,7 +56,7 @@
   }
   const cv = document.createElement("canvas"); cv.width = Math.ceil((box[2] - box[0]) * R); cv.height = Math.ceil((box[3] - box[1]) * R);
   const g = cv.getContext("2d");
-  g.fillStyle = night ? "#141432" : "#a9c8ee"; g.fillRect(0, 0, cv.width, cv.height);
+  g.fillStyle = q.get("sky") ? "#" + q.get("sky") : p.sea || (night ? "#141432" : "#a9c8ee"); g.fillRect(0, 0, cv.width, cv.height);
   const at = () => g.setTransform(R, 0, 0, R, -box[0] * R, -box[1] * R);
   const layer = (ops, alpha = 1, mode = "source-over") => {
     if (!ops.length) return;
@@ -67,12 +72,20 @@
   at(); K.draw(g, p.base);
   layer(p.shadows, night ? .35 : .24); layer(p.water);
   at();
-  for (const o of objs) if (o.key >= -40) { if (o.alpha != null && o.alpha < 1) layer(o.ops, o.alpha); else { at(); K.draw(g, o.ops); } }
+  // the storeys' blade signs (images of their own in the app): board and name, right after their tower; signs=0 leaves them out
+  const blades = prov => { if (q.get("signs") === "0") return; const L = p.labels.filter(l => l.building === prov);
+    L.forEach((l, k) => { const s = demo[prov][k], [x, y, w, hh] = l.rect, v = hh - w / 2, wait = s.wait, fac = s.kind === "factory", bw = w - 6.4;
+      at(); g.transform(1, .5, 0, 1.08, x, y + v / 2); const H = v / 1.08;
+      const lit = c => night && !wait ? K.lit(c, [0, 1, 0]) : c, bg = wait ? "#FFD83D" : fac ? "#2a2433" : s.kind === "chats" ? "#ffd0e0" : ["#9fd0ff", "#b8f0c8", "#c8d8ff", "#ffe0b0", "#d8c8ff"][k % 5];
+      g.fillStyle = "#2a2433"; g.fillRect(0, -H / 2 + 1, 8, 1.2); g.fillRect(0, H / 2 - 2, 8, 1.2); g.fillRect(6, -H / 2 - .4, bw + .8, H + .8); g.fillStyle = lit(bg); g.fillRect(6.4, -H / 2, bw, H);
+      g.fillStyle = lit(fac && !wait ? "#9be7ff" : "#2a1a2e"); g.font = "900 5.2px " + K.FONTS.game; g.textAlign = "center"; g.fillText((wait ? "! " : "") + s.name.toUpperCase(), 6.4 + bw / 2, 1.9); }); };
+  for (const o of objs) if (o.key >= -40) { if (o.alpha != null && o.alpha < 1) layer(o.ops, o.alpha); else { at(); K.draw(g, o.ops); } const pr = /^building:(claude|chatgpt)$/.exec(o.id || ""); if (pr) blades(pr[1]); }
   if (night) layer(p.light, 1, "lighter");
   document.getElementById("out").appendChild(cv);
   document.getElementById("info").textContent = `${night ? "night" : "day"} · ${cv.width}×${cv.height} · ${Math.round(performance.now() - t0)} ms`;
   // ?dump=1: the image as a data URL in the page, for `Chrome --headless --dump-dom` (tools/render-campus.sh)
   if (q.get("dump") === "1") { const pre = document.createElement("pre"); pre.id = "png"; pre.textContent = cv.toDataURL("image/png"); document.body.appendChild(pre); }
+  const ms = document.createElement("i"); ms.id = "ms"; ms.textContent = Math.round(performance.now() - t0) + " ms, " + (p.base.length + p.under.length + objs.reduce((n, o) => n + o.ops.length, 0)) + " ops, " + objs.length + " objects"; document.body.appendChild(ms);
   window.__done = true;
 })();
 </script></body></html>

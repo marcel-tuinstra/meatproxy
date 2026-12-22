@@ -89,6 +89,9 @@ extension AppModel {
         if projectSettings.mine.enabled {
             c.append(AppCommand(id: "do.dig", title: "Dig now", detail: "The mine reads this week's sessions for lessons", icon: "pick", group: .act) { [weak self] in self?.digNow() })
         }
+        for t in IslandTheme.allCases where t != island {
+            c.append(AppCommand(id: "do.island:" + t.rawValue, title: "Island: \(t.title)", detail: t.line, icon: "map", group: .act) { [weak self] in self?.island = t })
+        }
         for p in world.projects where p.factory != nil {
             c.append(AppCommand(id: "do.run:" + p.id, title: "Run now · \(p.name)", detail: "Wake its CEO", icon: "play", group: .act) { [weak self] in self?.runNow(p) })
         }
@@ -162,6 +165,9 @@ extension AppModel {
                 items = [AppCommand(id: "c.mine", title: "Open the mine", detail: "Its proposals and lessons", icon: "pick", group: .go) { [weak self] in self?.goMine() },
                          AppCommand(id: "c.dig", title: "Dig now", detail: "This week's sessions, within its budget", icon: "play", group: .act) { [weak self] in self?.digNow() },
                          AppCommand(id: "c.mine-settings", title: "Mine settings", icon: "gear", group: .show) { [weak self] in self?.settingsPage = "general"; self?.settingsOpen = true }]
+            } else if k == "reviews" {
+                title = "Department of Reviews"
+                items = [AppCommand(id: "c.focus", title: "Go there", icon: "tower", group: .go) { [weak self] in self?.controller.focusBuilding(k) }]
             } else {
                 title = Provider(rawValue: k)?.displayName ?? k
                 items = [AppCommand(id: "c.focus", title: "Open \(title)", icon: "tower", group: .go) { [weak self] in self?.controller.focusBuilding(k) }]

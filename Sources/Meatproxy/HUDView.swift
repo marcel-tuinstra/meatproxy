@@ -204,6 +204,16 @@ struct HUDView: View {
             }
             else if step == "life:demo" { model.controller.campus.demoLife() }
             else if step.hasPrefix("hour:"), let h = Double(step.dropFirst(5)) { model.controller.campus.setHour(h) }
+            // "motion:off": as with the Mac's Reduce motion on
+            else if step == "motion:off" { model.controller.animationsEnabled = false }
+            // "clock:<s>" sets the island's own clock (the train leaves at 30), "look:<i>:<j>:<scale>" the camera on a tile
+            else if step.hasPrefix("clock:"), let t = Double(step.dropFirst(6)) { model.controller.campus.setMotionClock(t) }
+            else if step.hasPrefix("look:") {
+                let v = step.dropFirst(5).split(separator: ":").compactMap { Double($0) }
+                if v.count == 3 { model.controller.campus.look(i: v[0], j: v[1], scale: v[2]) }
+            }
+            // "island:<town|harbour|western>": Settings › General's Island
+            else if step.hasPrefix("island:"), let t = IslandTheme(rawValue: String(step.dropFirst(7))) { model.island = t }
             else if step == "layer:status" { model.setStatusLayer(true) }
             // "text:larger": Settings › General's Text size on Larger; "keys:off": single-key shortcuts off
             else if step == "text:larger" { model.textLarger = true }

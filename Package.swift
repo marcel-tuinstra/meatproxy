@@ -26,7 +26,9 @@ let package = Package(
                           resources: [.copy("Brand")]),
         .testTarget(name: "FactoryCollectorTests", dependencies: ["FactoryCollector", "FactoryCore"]),
         .testTarget(name: "FactoryCoreTests", dependencies: ["FactoryCore"]),
-        .testTarget(name: "FactoryScenesTests", dependencies: ["FactoryScenes", "FactoryCore"]),
+        .testTarget(name: "FactoryScenesTests", dependencies: ["FactoryScenes", "FactoryCore"],
+                    // (the islands' walk maps, read from the source folder: tools/campus-walk.sh writes them)
+                    exclude: ["campus-walk.json", "campus-walk-harbour.json", "campus-walk-western.json"]),
     ],
     swiftLanguageModes: [.v5]
 )
