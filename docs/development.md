@@ -39,6 +39,8 @@ step is one of:
   tower), `devops:<server>` (the DevOps agent at work at that server's rack; `devops:off` ends it),
   `reviews` (the Department of Reviews), `reviews:pick` (its list of repos), `reviews:ready` (a review that waits for
   Post, opened; `reviews:post` presses it).
+- **The review rules:** `settingspage:rules`, or `settingspage:rules:<repo>#<rule id>` for one repo, one rule, or both
+  (`#` alone is the form for a new one).
 - **Settings that change every screen:** `text:larger` (Text size Larger), `keys:off` (single-key shortcuts off).
 - **Waiting:** `wait:<seconds>`.
 

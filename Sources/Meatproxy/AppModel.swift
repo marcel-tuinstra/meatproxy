@@ -119,6 +119,9 @@ final class AppModel: ObservableObject {
     let heartbeats: HeartbeatCenter
     /// the Department of Reviews: the repos you chose and their pull requests
     let reviews: ReviewCenter
+    /// your review rules as the file has them, and why it cannot be read, if so
+    @Published var reviewRules = ReviewRuleBook()
+    @Published var reviewRulesProblem: String?
     /// alerts as notifications (D49), from server checks and site checks, without crying wolf
     let alerts = AlertCenter()
     private let alertTracker = AlertTracker()
@@ -193,7 +196,8 @@ final class AppModel: ObservableObject {
         projectSettings = self.firstRun ? ProjectSettings() : fixture ? Self.fixtureProjects : (projectStore?.load() ?? ProjectSettings())
         projectStamp = projectStore?.modified
         heartbeats = HeartbeatCenter(runner: fixture ? Self.demoHeartbeat : HeartbeatRunner())
-        reviews = fixture ? Self.demoReviews(FileManager.default.temporaryDirectory.appendingPathComponent("meatproxy-fixture/Meatproxy/reviews")) : ReviewCenter(runner: heartbeats.runner)
+        reviews = fixture ? Self.demoReviews(FileManager.default.temporaryDirectory.appendingPathComponent("meatproxy-fixture/Meatproxy/reviews")) : ReviewCenter(runner: heartbeats.runner, rules: ReviewRuleStore())
+        if fixture, !self.firstRun { reviewRules = Self.demoReviewRules }
         if self.firstRun { reviews.setLedger(ReviewLedger()) }
         if fixture && !self.firstRun { fixtureFactory = Self.writeFixtureFactory() }
         // the demo's mine is made up, in a temporary folder; its digs read no sessions
@@ -203,6 +207,7 @@ final class AppModel: ObservableObject {
         }
         monitor = ServerMonitor(configs: configs, run: fixture ? Self.demoRunner : ServerProbe.run)
         reviews.providerDown = { [weak self] in MainActor.assumeIsolated { self?.collector?.status.down(Heartbeat.Runtime.claude.rawValue) } }
+        loadReviewRules()
         reviews.changed = { [weak self] in MainActor.assumeIsolated { self?.refresh(); self?.objectWillChange.send() } }
         reviews.finished = { [weak self] it in MainActor.assumeIsolated { self?.reviewFinished(it) } }
         // a dig whose digest is written begins (or finds nothing): the island and the mine's card show it at once

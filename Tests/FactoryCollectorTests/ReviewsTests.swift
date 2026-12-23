@@ -252,12 +252,14 @@ struct ReviewsTests {
     }
 
     /// A real one, only when asked for (SF_REVIEW=owner/name#7): reads that pull request with your gh and Claude and
-    /// prints the review; nothing is posted.
+    /// prints the review; nothing is posted. SF_REVIEW_RULES: an export whose rules hold for it.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SF_REVIEW"] != nil)) func aRealReview() async throws {
         let v = try #require(ProcessInfo.processInfo.environment["SF_REVIEW"]).split(separator: "#").map(String.init), name = v[0], n = try #require(Int(v[1]))
         let d = try desk(), pull = try #require(ReviewDesk.pulls(name)?.first { $0.number == n })
         let clock = Date()
-        try ReviewDesk.prepare(ReviewItem(repo: name, number: n, title: pull.title, head: pull.head, state: .queued, at: t0), at: d)
+        var book = ReviewRuleBook()
+        if let p = ProcessInfo.processInfo.environment["SF_REVIEW_RULES"] { for r in try ReviewRules.readExport(Data(contentsOf: URL(fileURLWithPath: p))) { book.set(r, in: .repo(name)) } }
+        try ReviewDesk.prepare(ReviewItem(repo: name, number: n, title: pull.title, head: pull.head, state: .queued, at: t0), rules: book, at: d)
         print("prepared in \(Int(Date().timeIntervalSince(clock))) s")
         let runner = HeartbeatRunner(folder: d.deletingLastPathComponent().appendingPathComponent("heartbeats"))
         var s = ReviewSettings(); s.model = ProcessInfo.processInfo.environment["SF_REVIEW_MODEL"] ?? s.model
@@ -265,7 +267,7 @@ struct ReviewsTests {
         runner.wait(d.path)
         print("\(runner.lastRun(d.path)?.detail ?? "?") in \(Int(Date().timeIntervalSince(clock))) s")
         let r = try #require(ReviewDesk.review(at: d))
-        print(r.summary); for f in r.findings { print("[\(f.severity)] \(f.file):\(f.line) \(f.title)\n    \(f.body)") }
+        print(r.summary); for f in r.findings { print("[\(f.severity), \(f.rule ?? "no rule")] \(f.file):\(f.line) \(f.title)\n    \(f.body)") }
         try? FileManager.default.removeItem(at: d.deletingLastPathComponent().deletingLastPathComponent())
     }
 }

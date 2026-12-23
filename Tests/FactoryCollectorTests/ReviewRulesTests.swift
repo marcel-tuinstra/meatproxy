@@ -76,6 +76,7 @@ struct ReviewRulesTests {
             (#"{"version":1,"everywhere":{"change":{"a":{"enabled":1}}}}"#, "true or false"),
             (#"{"version":1,"everywhere":{"change":{"a":{"id":"b"}}}}"#, "“id” is not a field"),
             (#"{"version":1,"repos":{"shop":{}}}"#, "not owner/name"),
+            (#"{"version":1,"repos":{"acme/shop":{},"Acme/Shop":{}}}"#, "there twice"),
             (#"{"version":1,"everywhere":{"add":[{"id":"general","title":"T","severity":"must","when":"W"}]}}"#, "not “general”"),
             (#"{"version":1,"everywhere":{"add":[{"id":"a","title":"T","severity":"must"}]}}"#, "when is missing"),
             (#"{"version":1,"everywhere":{"add":[{"id":"a","title":"T","severity":"must","when":"W","paths":["/etc/*"]}]}}"#, "is not a pattern"),
@@ -83,6 +84,7 @@ struct ReviewRulesTests {
         ]
         for (json, says) in cases { #expect(refused(json).contains(says), "\(json) → \(refused(json))") }
         #expect(ReviewRules.problems(Self.tenant).isEmpty && !ReviewRules.problems(ReviewRule(id: "", title: " ", when: "")).isEmpty)
+        #expect(ReviewRules.id(from: "日本") == "rule")
         #expect(ReviewRules.id(from: "Élke query, filtert op “tenant”!") == "elke-query-filtert-op-tenant")
     }
 

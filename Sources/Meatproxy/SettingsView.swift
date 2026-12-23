@@ -22,7 +22,7 @@ struct SettingsView: View {
         var id: String { rawValue }
     }
 
-    /// "general", "sources", "privacy", "engine", "project:<root>", "server:<id>"; or the Projects list, or the form to add a server
+    /// "general", "rules" (or "rules:<repo>"), "sources", "privacy", "engine", "project:<root>", "server:<id>"; or the Projects list, or the form to add a server
     init(page: String? = nil, atProjects: Bool = false, atForm: Bool = false) {
         self.page = page; self.atForm = atForm
         _section = State(initialValue: Self.section(for: page, atProjects: atProjects, atForm: atForm))
@@ -49,7 +49,7 @@ struct SettingsView: View {
                 ScrollFit {
                     Group {
                         switch section {
-                        case .general: GeneralSettings()
+                        case .general: GeneralSettings(rules: page.flatMap { $0 == "rules" ? "" : $0.hasPrefix("rules:") ? String($0.dropFirst(6)) : nil })
                         case .sources: SourcesSettings()
                         case .engine: EngineRoomSettings(open: atForm ? "new" : page.flatMap { $0.hasPrefix("server:") ? String($0.dropFirst(7)) : nil })
                         case .projects: ProjectsSettings(open: page.flatMap { $0.hasPrefix("project:") ? String($0.dropFirst(8)) : nil })
@@ -81,7 +81,21 @@ struct SettingsView: View {
 /// The switches that are not about one project, one source or one server.
 private struct GeneralSettings: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// the review rules are open on their own page, at this repo or rule
+    @State private var rules: String?
+    init(rules: String? = nil) { _rules = State(initialValue: rules) }
+
     var body: some View {
+        if let rules {
+            ReviewRulesPage(open: rules) { withAnimation(.easeOut(duration: 0.2)) { self.rules = nil } }
+                .transition(.slide(from: .trailing, reduce: reduceMotion))
+        } else {
+            cards.transition(.slide(from: .leading, reduce: reduceMotion))
+        }
+    }
+
+    private var cards: some View {
         VStack(alignment: .leading, spacing: 18) {
             RowCard(title: "Campus") {
                 FieldRow(title: "Island", text: model.island.line + ".") {
@@ -113,7 +127,7 @@ private struct GeneralSettings: View {
                 SwitchRow("Keep running when closed", "Off: a run is skipped while Meatproxy is closed.",
                           isOn: Binding(get: { model.projectSettings.heartbeatWhenClosed }, set: { model.setHeartbeatWhenClosed($0) }))
             }
-            ReviewSettingsCard()
+            ReviewSettingsCard { withAnimation(.easeOut(duration: 0.2)) { rules = "" } }
             MineSettingsCard()
             AlertsCard(alerts: model.alerts)
         }
@@ -1006,7 +1020,7 @@ private struct PrivacySettings: View {
             RowCard(title: "Sent to the model") {
                 item("person", "A factory's CEO", "Runs as `claude -p` or `codex exec` in the project's folder. What it reads there (code, files, your answers) goes to Anthropic or OpenAI, as with any Claude Code or Codex session. Logs stay in `~/Library/Application Support/Meatproxy/heartbeats`.")
                 RowDivider()
-                item("eye", "Department of Reviews", "Only for the repos you choose: a pull request's text, its changes and a copy of its code go to Claude, which can read that copy and nothing else. The copy is deleted when the review is done.")
+                item("eye", "Department of Reviews", "Only for the repos you choose: a pull request's text, its changes, a copy of its code and your rules for that repo go to Claude, which can read that copy and nothing else. The copy is deleted when the review is done.")
                 RowDivider()
                 item("pick", "The mine", "Once a week, while the mine is on: excerpts of your sessions in your factories and saved projects, with secrets and e-mail addresses taken out, go to Claude. The digests stay four weeks in `~/Library/Application Support/Meatproxy/mine`.")
             }
@@ -1066,7 +1080,7 @@ struct PathMenu: View {
 }
 
 /// Back to the list a page came from, and where you are: "‹ Projects / Pebble Puzzles".
-private struct PageCrumb: View {
+struct PageCrumb: View {
     let parent: String, title: String, icon: String
     var logo: String? = nil
     let back: () -> Void

@@ -148,7 +148,7 @@ private struct ReviewRow: View {
                         PixelIcon(f.isMust ? "warn" : "eye", color: f.isMust ? .warn : .muted, size: 9).padding(.top, 4)
                         Text(f.title).font(.s13m).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(f.file + (f.line > 0 ? ":\(f.line)" : "")).font(.mono).foregroundStyle(Color.muted).lineLimit(1).truncationMode(.middle).help(f.file)
+                    Text(f.file + (f.line > 0 ? ":\(f.line)" : "") + (f.rule.map { " · \($0)" } ?? "")).font(.mono).foregroundStyle(Color.muted).lineLimit(1).truncationMode(.middle).help(f.file)
                     Text(f.body).font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
                 .accessibilityElement(children: .combine).accessibilityLabel((f.isMust ? "To fix: " : "To consider: ") + f.title + ". " + f.body)
@@ -209,11 +209,16 @@ private struct RepoPicker: View {
 /// The department in Settings › General: posting, model, and what it may spend.
 struct ReviewSettingsCard: View {
     @EnvironmentObject private var model: AppModel
+    let openRules: () -> Void
     var body: some View {
         let r = model.projectSettings.reviews
         RowCard(title: "Department of Reviews") {
             FieldRow(title: "Repos", text: r.repos.isEmpty ? "None yet: choose the repos whose pull requests it reviews." : r.repos.joined(separator: ", ")) {
                 Button { model.settingsOpen = false; model.pickingRepos = true; model.goReviews() } label: { SpelLabel("Choose repos", icon: "branch") }.buttonStyle(SpelButtonStyle(kind: .secondary, size: .s))
+            }
+            RowDivider()
+            FieldRow(title: "Rules", text: rulesLine) {
+                Button(action: openRules) { SpelLabel("Edit rules", icon: "pencil", iconColor: .inkText) }.buttonStyle(SpelButtonStyle(kind: .secondary, size: .s))
             }
             if !r.repos.isEmpty {
                 RowDivider()
@@ -239,6 +244,15 @@ struct ReviewSettingsCard: View {
                 }
             }
         }
+    }
+}
+
+extension ReviewSettingsCard {
+    private var rulesLine: String {
+        if model.reviewRulesProblem != nil { return "The file with your rules cannot be read: no review starts until it is." }
+        let on = model.reviewRules.rules(.everywhere).filter(\.rule.enabled).count, own = model.reviewRules.repos.count
+        if on == 0, own == 0 { return "None yet: it looks for what is plainly wrong. Add what matters to you, for every repo or for one." }
+        return "\(on) for every repo" + (own > 0 ? ", and \(own) repo\(own == 1 ? "" : "s") with rules of \(own == 1 ? "its" : "their") own." : ".")
     }
 }
 
@@ -308,8 +322,8 @@ extension AppModel {
             item("harbor-api", 77, "Retry a failed webhook with backoff", "robin", .queued, ago: 4),
             item("shopfront", 42, "Average the basket price per item", "sam", .posted, ago: 38, rounds: 1,
                  summary: "Shows the average price per item under the basket. The sum is right, but an empty basket divides by zero.",
-                 findings: [.init(file: "src/basket/total.ts", line: 31, severity: "must", title: "An empty basket shows NaN", body: "With no items the count is 0, so the average is NaN and the line under the basket reads “NaN each”. Return early when there are no items."),
-                            .init(file: "src/basket/total.test.ts", line: 12, severity: "should", title: "The new test never checks the average", body: "It only checks that the line is there, so a wrong average still passes. Compare the number.")], cost: 0.61),
+                 findings: [.init(file: "src/basket/total.ts", line: 31, severity: "must", title: "An empty basket shows NaN", body: "With no items the count is 0, so the average is NaN and the line under the basket reads “NaN each”. Return early when there are no items.", rule: "empty-list"),
+                            .init(file: "src/basket/total.test.ts", line: 12, severity: "should", title: "The new test never checks the average", body: "It only checks that the line is there, so a wrong average still passes. Compare the number.", rule: "test-proves-it")], cost: 0.61),
             item("harbor-api", 74, "Bump the date library", "dependabot", .noted, ago: 300, why: "opened by a bot"),
             item("shopfront", 40, "Keep the filter when you go back", "robin", .posted, ago: 1500, rounds: 2, summary: "Keeps the filter in the address, so Back restores it. What round 1 found is solved.", cost: 0.94, closed: true),
         ]

@@ -107,6 +107,15 @@ approves, asks for changes or merges. In Settings › General you can switch pos
 Post) and set the model, the most a review may cost ($3) and how many start a day (10). Choose a repo on one Mac only, or
 both will review it.
 
+**Its rules.** Settings › General › **Edit rules** is where you say what it checks, on top of what is plainly wrong. Pick
+Every repo or one repo at the top; a rule for one repo wins from the same rule for every repo. Meatproxy ships with an
+empty set for now. Each finding names the rule it is about.
+
+**Export** gives someone else the rules as they hold there: `.json` for another Meatproxy (they press **Import** and see
+what changes first), or `.md` for people and for agents that read `AGENTS.md` or `CLAUDE.md`. Your rules are in
+`~/Library/Application Support/Meatproxy/review-rules.json`. You may edit that file; when Meatproxy cannot read all of it,
+it says where and starts no review until it can.
+
 ## 6. The terminal
 
 ⌘J opens a terminal at the bottom of the window. Each tab runs one command:

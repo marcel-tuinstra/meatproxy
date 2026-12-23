@@ -170,6 +170,7 @@ extension AppModel {
                 title = "Department of Reviews"
                 items = [AppCommand(id: "c.reviews", title: "Open the department", detail: "Its repos and pull requests", icon: "eye", group: .go) { [weak self] in self?.goReviews() },
                          AppCommand(id: "c.reviews-repos", title: "Choose repos", icon: "branch", group: .act) { [weak self] in self?.pickingRepos = true; self?.goReviews() },
+                         AppCommand(id: "c.reviews-rules", title: "Review rules", icon: "pencil", group: .show) { [weak self] in self?.openReviewRules() },
                          AppCommand(id: "c.reviews-settings", title: "Review settings", icon: "gear", group: .show) { [weak self] in self?.settingsPage = "general"; self?.settingsOpen = true }]
             } else {
                 title = Provider(rawValue: k)?.displayName ?? k

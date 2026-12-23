@@ -70,6 +70,7 @@ public struct ReviewRuleChange: Codable, Equatable, Sendable {
         [("title", title != nil), ("severity", severity != nil), ("enabled", enabled != nil), ("paths", paths != nil), ("when", when != nil), ("why", why != nil),
          ("good", good != nil), ("not", not != nil)].filter(\.1).map(\.0)
     }
+    /// The rule with these changes laid over it.
     public func applied(to r: ReviewRule) -> ReviewRule {
         ReviewRule(id: r.id, title: title ?? r.title, severity: severity ?? r.severity, enabled: enabled ?? r.enabled, paths: paths ?? r.paths,
                    when: when ?? r.when, why: why ?? r.why, good: good ?? r.good, not: not ?? r.not)
@@ -126,6 +127,7 @@ public struct ReviewRuleBook: Codable, Equatable, Sendable {
         try c.encode(repos.filter { !$0.value.isEmpty }, forKey: .repos)
     }
 
+    /// What the file says for that scope; empty when it says nothing.
     public func layer(_ s: Scope) -> ReviewRuleLayer { s.key.map { repos[$0] ?? .init() } ?? everywhere }
     private mutating func setLayer(_ s: Scope, _ l: ReviewRuleLayer) { if let k = s.key { repos[k] = l.isEmpty ? nil : l } else { everywhere = l } }
 
@@ -236,7 +238,9 @@ public enum ReviewRules {
         if let l = top["everywhere"] { c.layer(l, "everywhere") }
         if let r = top["repos"] {
             if let all = r as? [String: Any] {
+                var seen: Set<String> = []
                 for (name, l) in all.sorted(by: { $0.key < $1.key }) {
+                    if !seen.insert(name.lowercased()).inserted { c.say("repos", "“\(name)” is there twice: capitals make no difference") }
                     if !ReviewSettings.isRepo(name) { c.say("repos", "“\(name)” is not owner/name") }
                     c.layer(l, name)
                 }
@@ -261,6 +265,7 @@ public enum ReviewRules {
         var c = Check(); c.rule(o, "")
         return c.problems
     }
+    /// Small letters, digits and dashes, at most 60, and not the word a finding without a rule carries.
     public static func isID(_ s: String) -> Bool { s != general && s.count <= 60 && s.range(of: "^[a-z0-9]+(-[a-z0-9]+)*$", options: .regularExpression) != nil }
     /// "Every query filters on tenant" → "every-query-filters-on-tenant"
     public static func id(from title: String) -> String {
@@ -268,7 +273,7 @@ public enum ReviewRules {
         let words = plain.split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
         var out = ""
         for w in words where out.count + w.count < 50 { out += (out.isEmpty ? "" : "-") + w }
-        return out
+        return out.isEmpty ? "rule" : out
     }
 
     private struct Check {
@@ -365,6 +370,7 @@ public enum ReviewRules {
         let head = "# Review rules: \(name(s))\n\nWhat a review of a change checks. Exported from Meatproxy on \(day(now)); later changes there are not in this copy.\n"
         return on.isEmpty ? head + "\nNo rules yet.\n" : ([head] + on.map { "## \($0.title)\n\n" + text($0) + "\n" }).joined(separator: "\n")
     }
+    /// The repo, or "every repo".
     public static func name(_ s: ReviewRuleBook.Scope) -> String { if case .repo(let r) = s { r } else { "every repo" } }
 
     static func text(_ r: ReviewRule) -> String {
