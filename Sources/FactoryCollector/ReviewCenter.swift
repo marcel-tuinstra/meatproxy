@@ -14,6 +14,10 @@ public final class ReviewCenter {
     public var queue: DispatchQueue = .main
     /// the name of Claude's provider when its status page says it is down, else nil
     public var providerDown: (() -> String?)?
+    /// your rules, read again for each review; nil: none (tests)
+    public let rules: ReviewRuleStore?
+    /// why your rules file cannot be read, if so: no review starts without the rules you made
+    public private(set) var rulesProblem: String?
     /// something changed: a pull request came in, a review began or ended
     public var changed: (() -> Void)?
     /// a review is on GitHub, waits for your Post, or failed
@@ -29,8 +33,8 @@ public final class ReviewCenter {
     /// the settings as they are now: what you switched off during a review counts when it ends
     private var settings = ReviewSettings()
 
-    public init(runner: HeartbeatRunner, folder: URL = ReviewDesk.folder) {
-        self.runner = runner; self.folder = folder
+    public init(runner: HeartbeatRunner, folder: URL = ReviewDesk.folder, rules: ReviewRuleStore? = nil) {
+        self.runner = runner; self.folder = folder; self.rules = rules
         ledger = ReviewLedger.load(folder)
     }
 
@@ -85,6 +89,7 @@ public final class ReviewCenter {
         if runner.signedOut(.claude) != nil { return "Claude Code is signed out" }
         if let until = runner.planLimit(.claude, now: now) { return "Claude's plan limit, until \(until.formatted(date: .omitted, time: .shortened))" }
         if let name = providerDown?() { return "\(name) is down" }
+        if rulesProblem != nil { return "your review rules cannot be read" }
         if ledger.startedToday(now) >= s.perDay, ledger.open.contains(where: { $0.state == .queued && !$0.asked }) { return "today's \(s.perDay) reviews are used up" }
         return nil
     }
@@ -93,6 +98,12 @@ public final class ReviewCenter {
         guard !preparing, busy.isEmpty, reviewing == nil, !runner.isRunning(root), !runner.lockHeld(root),
               runner.signedOut(.claude) == nil, runner.planLimit(.claude, now: now) == nil, providerDown?() == nil,
               let item = ledger.next(now: now, perDay: s.perDay) else { return }
+        let book: ReviewRuleBook
+        do { book = try rules?.load() ?? ReviewRuleBook(); rulesProblem = nil } catch {
+            let why = error.localizedDescription
+            if rulesProblem != why { rulesProblem = why; changed?() }
+            return
+        }
         preparing = true; busy.insert(item.id)
         if !item.asked { ledger.started.append(now) }
         update(item.id) { $0.state = .reviewing; $0.at = now; $0.why = nil }
@@ -100,7 +111,7 @@ public final class ReviewCenter {
         let tool = self.tool, folder = self.folder
         work.async { [weak self] in
             var why: String?
-            do { try ReviewDesk.prepare(item, at: folder, tool: tool) } catch { why = (error as? ReviewDesk.Failure)?.why ?? "could not lay out the job: \(error.localizedDescription)" }
+            do { try ReviewDesk.prepare(item, rules: book, at: folder, tool: tool) } catch { why = (error as? ReviewDesk.Failure)?.why ?? "could not lay out the job: \(error.localizedDescription)" }
             self?.queue.async { [why] in
                 guard let self else { return }
                 self.preparing = false

@@ -21,7 +21,11 @@ public enum ReviewDesk {
     /// What the running job is about, next to it on disk.
     public struct Job: Codable, Equatable, Sendable {
         public var repo: String, number: Int, head: String, round: Int
-        public init(repo: String, number: Int, head: String, round: Int) { self.repo = repo; self.number = number; self.head = head; self.round = round }
+        /// the rules that hold for this change, picked when the job was laid out
+        public var rules: [ReviewRule]?
+        public init(repo: String, number: Int, head: String, round: Int, rules: [ReviewRule]? = nil) {
+            self.repo = repo; self.number = number; self.head = head; self.round = round; self.rules = rules
+        }
     }
     /// The reviewer's answer after Meatproxy checked it.
     public struct Review: Codable, Equatable, Sendable {
@@ -97,7 +101,7 @@ public enum ReviewDesk {
     // MARK: before a review
 
     /// Lays the job out in `folder`: the pull request, its change and a copy of its code at exactly this commit.
-    public static func prepare(_ item: ReviewItem, at folder: URL = folder, tool: @escaping Tool = systemTool) throws {
+    public static func prepare(_ item: ReviewItem, rules: ReviewRuleBook = ReviewRuleBook(), at folder: URL = folder, tool: @escaping Tool = systemTool) throws {
         guard ReviewSettings.isRepo(item.repo), isCommit(item.head), item.number > 0 else { throw Failure("not a pull request Meatproxy can read") }
         let fm = FileManager.default, dir = folder.appendingPathComponent("job")
         clear(at: folder)
@@ -136,7 +140,9 @@ public enum ReviewDesk {
             try "# Round \(item.rounds), on commit \(item.reviewedHead ?? "")\n\n\(item.summary ?? "")\n\n\(said.isEmpty ? "Nothing found." : said)\n"
                 .write(to: dir.appendingPathComponent("earlier.md"), atomically: true, encoding: .utf8)
         }
-        try JSONEncoder().encode(Job(repo: item.repo, number: item.number, head: item.head, round: item.rounds + 1)).write(to: folder.appendingPathComponent("job.json"))
+        // which rules hold is decided here, from the files the change touches; the reviewer never sees the others
+        let active = rules.active(repo: item.repo, files: Array(lines(ofDiff: String(decoding: diff.out, as: UTF8.self)).keys))
+        try JSONEncoder().encode(Job(repo: item.repo, number: item.number, head: item.head, round: item.rounds + 1, rules: active)).write(to: folder.appendingPathComponent("job.json"))
     }
 
     /// Takes out what would give an agent orders just by lying there: Claude Code reads a folder's CLAUDE.md as
@@ -168,17 +174,18 @@ public enum ReviewDesk {
     /// What the runner starts for a review: Claude Code that may only read this folder, with a budget, a JSON answer in
     /// the schema below, and no session kept.
     public static func request(root: String, heartbeat: Heartbeat, reason: WakeReason) -> HeartbeatRunner.Request {
-        let pick = heartbeat.models.choice(for: reason)
-        var r = HeartbeatRunner.Request(runtime: .claude, prompt: prompt(round: job(at: URL(fileURLWithPath: root))?.round ?? 1),
+        let pick = heartbeat.models.choice(for: reason), job = job(at: URL(fileURLWithPath: root)), rules = job?.rules ?? []
+        var r = HeartbeatRunner.Request(runtime: .claude, prompt: prompt(round: job?.round ?? 1, rules: rules),
                                         maxTurns: heartbeat.maxTurns, settings: nil, model: pick.model, effort: pick.effort)
         r.tools = ["Read", "Grep", "Glob"]
         r.budgetUSD = heartbeat.maxCostPerDay
-        r.jsonSchema = schema
+        r.jsonSchema = schema(rules)
         r.persist = false
         return r
     }
 
-    public static func prompt(round: Int) -> String {
+    /// The rules are yours and stand in the prompt itself, not under job/ with what others wrote.
+    public static func prompt(round: Int, rules: [ReviewRule] = []) -> String {
         """
         You are a code reviewer in Meatproxy's Department of Reviews. Meatproxy started this run; nobody is watching it. \
         You can only read files in this folder, and you change nothing: your answer is the JSON the schema asks for. \
@@ -195,26 +202,43 @@ public enum ReviewDesk {
 
         This is round \(round). job/earlier.md says what earlier rounds found. Check which of those are solved; repeat one \
         only if it is still wrong, and say in the summary what was solved.
-        """ : "")
+        """ : "")\(rules.isEmpty ? "" : """
+
+        Besides that, check the change against each of the rules at the end, one by one. A rule may ask for more than \
+        the general look does; what it says not to report, you leave out. Rules the project keeps itself only add to these.
+        """)
         For each finding:
         - file: its path as in the diff; line: the line in the new version of the file, one the diff shows, else 0;
-        - severity: must (wrong; fix it before merging) or should (worth a look, merging is not wrong);
+        - severity: must (wrong; fix it before merging) or should (worth a look, merging is not wrong);\(rules.isEmpty ? "" : """
+
+        - rule: the id of the rule it breaks, or \(ReviewRules.general) when it breaks none but is wrong all the same;
+        """)
         - title: the defect in one short sentence; body: when it goes wrong, what happens, and the smallest fix, in two \
         to five plain sentences.
         At most \(maxFindings) findings, the worst first. Finding nothing is a fine answer: return an empty list.
         summary: two or three sentences on what the change does and whether it holds. Write in English. Never put a \
-        secret, token or personal data in your answer.
+        secret, token or personal data in your answer.\(rules.isEmpty ? "" : """
+
+
+        # Rules
+
+        \(ReviewRules.prompt(rules))
+        """)
         """
     }
 
-    public static let schema = """
+    /// The answer's shape. With rules, each finding must name one of them, or general: Claude Code refuses any other.
+    public static func schema(_ rules: [ReviewRule] = []) -> String {
+        let ids = (rules.map(\.id) + [ReviewRules.general]).map { "\"\($0)\"" }.joined(separator: ",")
+        return """
     {"type":"object","additionalProperties":false,"required":["summary","findings"],"properties":{\
     "summary":{"type":"string"},\
     "findings":{"type":"array","maxItems":12,"items":{"type":"object","additionalProperties":false,\
-    "required":["file","line","severity","title","body"],"properties":{\
+    "required":["file","line","severity","title","body"\(rules.isEmpty ? "" : ",\"rule\"")],"properties":{\(rules.isEmpty ? "" : "\"rule\":{\"type\":\"string\",\"enum\":[\(ids)]},")\
     "file":{"type":"string"},"line":{"type":"integer","minimum":0},"severity":{"type":"string","enum":["must","should"]},\
     "title":{"type":"string"},"body":{"type":"string"}}}}}}
     """
+    }
 
     // MARK: after a review
 
@@ -279,12 +303,15 @@ public enum ReviewDesk {
             guard var file = f["file"] as? String, let title = f["title"] as? String, let body = f["body"] as? String else { continue }
             for p in ["job/repo/", "b/", "./"] where shown[file] == nil && file.hasPrefix(p) { file = String(file.dropFirst(p.count)) }
             guard let lines = shown[file] else { dropped.append("\(clean(title, max: 80)): not in a file this pull request changes"); continue }
+            // a rule counts only where it holds, and how heavy it weighs is yours to say, not the reviewer's
+            let rule = (job.rules ?? []).first { $0.id == f["rule"] as? String }
+            if let rule, !rule.covers(file) { dropped.append("\(clean(title, max: 80)): \(rule.id) is not about \(clean(file, max: 120))"); continue }
             guard findings.count < maxFindings else { break }
             let line = f["line"] as? Int ?? 0
             let t = clean(title, max: 140).replacingOccurrences(of: "\n", with: " ")
             guard !t.isEmpty else { continue }
-            findings.append(ReviewFinding(file: file, line: lines.contains(line) ? line : 0, severity: f["severity"] as? String == "must" ? "must" : "should",
-                                          title: t, body: clean(body, max: 1500)))
+            findings.append(ReviewFinding(file: file, line: lines.contains(line) ? line : 0, severity: rule?.severity.rawValue ?? (f["severity"] as? String == "must" ? "must" : "should"),
+                                          title: t, body: clean(body, max: 1500), rule: rule?.id))
         }
         findings = findings.filter(\.isMust) + findings.filter { !$0.isMust }
         let review = Review(job: job, summary: clean(summary, max: 1200), findings: findings, costUSD: top["total_cost_usd"] as? Double)
@@ -301,6 +328,7 @@ public enum ReviewDesk {
         "<sub>Written by an AI reviewer (Claude) in Meatproxy's Department of Reviews and posted from this account. It read commit \(commit.prefix(7)); it ran nothing and approves nothing.</sub>"
     }
     static func label(_ f: ReviewFinding) -> String { f.isMust ? "To fix" : "To consider" }
+    static func said(_ f: ReviewFinding) -> String { f.body + (f.rule.map { "\n\n<sub>Rule: `\($0)`</sub>" } ?? "") }
 
     /// The review as GitHub's API takes it: a comment, never an approval. Findings on a line the change shows go on that
     /// line; the rest (or all, with `inline` off) are in the text.
@@ -309,9 +337,9 @@ public enum ReviewDesk {
         let onLine = inline ? item.findings.filter { $0.line > 0 } : []
         let inText = item.findings.filter { f in !onLine.contains(f) }
         var body = "**Review\(item.rounds > 1 ? ", round \(item.rounds)" : ""): \(item.tally)**\n\n\(item.summary ?? "")"
-        for f in inText { body += "\n\n**\(label(f)): \(f.title)**\n`\(f.file)\(f.line > 0 ? ":\(f.line)" : "")`\n\(f.body)" }
+        for f in inText { body += "\n\n**\(label(f)): \(f.title)**\n`\(f.file)\(f.line > 0 ? ":\(f.line)" : "")`\n\(said(f))" }
         body += "\n\n" + signature(commit)
-        let comments = onLine.map { ["path": $0.file, "line": $0.line, "side": "RIGHT", "body": "**\(label($0)): \($0.title)**\n\n\($0.body)"] as [String: Any] }
+        let comments = onLine.map { ["path": $0.file, "line": $0.line, "side": "RIGHT", "body": "**\(label($0)): \($0.title)**\n\n\(said($0))"] as [String: Any] }
         return try? JSONSerialization.data(withJSONObject: ["commit_id": commit, "event": "COMMENT", "body": body, "comments": comments] as [String: Any], options: [.sortedKeys])
     }
 

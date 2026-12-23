@@ -58,9 +58,11 @@ public struct ReviewFinding: Codable, Equatable, Sendable {
     public var severity: String
     public var title: String
     public var body: String
+    /// the id of the rule it breaks; nil: wrong, but no rule is about it (or it is from before there were rules)
+    public var rule: String?
     public var isMust: Bool { severity == "must" }
-    public init(file: String, line: Int, severity: String, title: String, body: String) {
-        self.file = file; self.line = line; self.severity = severity; self.title = title; self.body = body
+    public init(file: String, line: Int, severity: String, title: String, body: String, rule: String? = nil) {
+        self.file = file; self.line = line; self.severity = severity; self.title = title; self.body = body; self.rule = rule
     }
 }
 
