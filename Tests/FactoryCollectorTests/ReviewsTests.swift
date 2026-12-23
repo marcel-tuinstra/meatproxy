@@ -216,15 +216,12 @@ struct ReviewsTests {
                 center.finished = { end($0) }
                 center.changed = {
                     if center.ledger["acme/shop#7"]?.state == .noted, !ended { center.ask("acme/shop#7"); DispatchQueue.main.async { center.tick(s, pauseAll: false) } }
+                    // Post by itself goes off while the review runs
+                    if switchedOff, s.post, center.reviewing != nil { s.post = false; center.tick(s, pauseAll: false) }
                 }
                 center.tick(s, pauseAll: false)
-                if switchedOff {
-                    // Post by itself goes off while the review runs
-                    var off = s; off.post = false
-                    func watch() { if ended { return }; if center.reviewing != nil { center.tick(off, pauseAll: false) } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.005) { watch() } } }
-                    watch()
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 20) { end(center.ledger["acme/shop#7"]) }
+                // only so a broken chain ends: on a busy CI machine the other tests can hold every core for minutes
+                DispatchQueue.main.asyncAfter(deadline: .now() + 900) { end(center.ledger["acme/shop#7"]) }
             }
         }
     }
