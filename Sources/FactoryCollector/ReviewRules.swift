@@ -10,6 +10,17 @@ public struct ReviewRule: Codable, Equatable, Sendable, Identifiable {
         /// worth a look
         case should
     }
+    /// what a rule is about; the list in Settings is grouped by it, in this order
+    public enum Category: String, Codable, Sendable, CaseIterable {
+        case security, reliability, tests, ux, code, scope
+        public var title: String {
+            switch self {
+            case .ux: "UX"
+            case .code: "Code structure"
+            default: rawValue.capitalized
+            }
+        }
+    }
     public var id: String
     public var title: String
     public var severity: Severity
@@ -23,13 +34,14 @@ public struct ReviewRule: Codable, Equatable, Sendable, Identifiable {
     public var good: String
     /// what is never reported
     public var not: [String]
+    public var category: Category?
 
-    public init(id: String, title: String, severity: Severity = .should, enabled: Bool = true, paths: [String] = [], when: String, why: String = "", good: String = "", not: [String] = []) {
+    public init(id: String, title: String, severity: Severity = .should, enabled: Bool = true, paths: [String] = [], when: String, why: String = "", good: String = "", not: [String] = [], category: Category? = nil) {
         self.id = id; self.title = title; self.severity = severity; self.enabled = enabled; self.paths = paths
-        self.when = when; self.why = why; self.good = good; self.not = not
+        self.when = when; self.why = why; self.good = good; self.not = not; self.category = category
     }
 
-    enum CodingKeys: String, CodingKey, CaseIterable { case id, title, severity, enabled, paths, when, why, good, not }
+    enum CodingKeys: String, CodingKey, CaseIterable { case id, title, severity, enabled, paths, when, why, good, not, category }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id); title = try c.decode(String.self, forKey: .title)
@@ -39,6 +51,7 @@ public struct ReviewRule: Codable, Equatable, Sendable, Identifiable {
         why = try c.decodeIfPresent(String.self, forKey: .why) ?? ""
         good = try c.decodeIfPresent(String.self, forKey: .good) ?? ""
         not = try c.decodeIfPresent([String].self, forKey: .not) ?? []
+        category = try c.decodeIfPresent(Category.self, forKey: .category)
     }
     /// what is empty stays out of the file, so it reads well
     public func encode(to e: Encoder) throws {
@@ -49,6 +62,7 @@ public struct ReviewRule: Codable, Equatable, Sendable, Identifiable {
         if !why.isEmpty { try c.encode(why, forKey: .why) }
         if !good.isEmpty { try c.encode(good, forKey: .good) }
         if !not.isEmpty { try c.encode(not, forKey: .not) }
+        try c.encodeIfPresent(category, forKey: .category)
     }
 
     /// Whether the rule is about this file.
@@ -57,23 +71,25 @@ public struct ReviewRule: Codable, Equatable, Sendable, Identifiable {
 
 /// What a layer changes in a rule from below it: only the fields that differ, so the rest follows when that rule improves.
 public struct ReviewRuleChange: Codable, Equatable, Sendable {
-    public var title: String?, severity: ReviewRule.Severity?, enabled: Bool?, paths: [String]?, when: String?, why: String?, good: String?, not: [String]?
+    public var title: String?, severity: ReviewRule.Severity?, enabled: Bool?, paths: [String]?, when: String?, why: String?, good: String?, not: [String]?, category: ReviewRule.Category?
     public init(enabled: Bool? = nil, severity: ReviewRule.Severity? = nil) { self.enabled = enabled; self.severity = severity }
     public init(from a: ReviewRule, to b: ReviewRule) {
         func diff<T: Equatable>(_ k: KeyPath<ReviewRule, T>) -> T? { a[keyPath: k] == b[keyPath: k] ? nil : b[keyPath: k] }
         title = diff(\.title); severity = diff(\.severity); enabled = diff(\.enabled); paths = diff(\.paths)
         when = diff(\.when); why = diff(\.why); good = diff(\.good); not = diff(\.not)
+        // no category says nothing about it: an export from before there were categories takes none away
+        category = a.category == b.category ? nil : b.category
     }
     public var isEmpty: Bool { fields.isEmpty }
     /// the names of what it changes
     public var fields: [String] {
         [("title", title != nil), ("severity", severity != nil), ("enabled", enabled != nil), ("paths", paths != nil), ("when", when != nil), ("why", why != nil),
-         ("good", good != nil), ("not", not != nil)].filter(\.1).map(\.0)
+         ("good", good != nil), ("not", not != nil), ("category", category != nil)].filter(\.1).map(\.0)
     }
     /// The rule with these changes laid over it.
     public func applied(to r: ReviewRule) -> ReviewRule {
         ReviewRule(id: r.id, title: title ?? r.title, severity: severity ?? r.severity, enabled: enabled ?? r.enabled, paths: paths ?? r.paths,
-                   when: when ?? r.when, why: why ?? r.why, good: good ?? r.good, not: not ?? r.not)
+                   when: when ?? r.when, why: why ?? r.why, good: good ?? r.good, not: not ?? r.not, category: category ?? r.category)
     }
 }
 
@@ -277,8 +293,8 @@ public enum ReviewRules {
     }
 
     private struct Check {
-        enum Kind { case line, text, bool, severity, list, paths }
-        static let fields: [String: Kind] = ["title": .line, "severity": .severity, "enabled": .bool, "paths": .paths, "when": .text, "why": .text, "good": .text, "not": .list]
+        enum Kind { case line, text, bool, severity, category, list, paths }
+        static let fields: [String: Kind] = ["title": .line, "severity": .severity, "enabled": .bool, "paths": .paths, "when": .text, "why": .text, "good": .text, "not": .list, "category": .category]
         var problems: [String] = []
         mutating func say(_ at: String, _ what: String) { problems.append(at.isEmpty ? what : "\(at): \(what)") }
         func done() throws { if !problems.isEmpty { throw Failure(problems) } }
@@ -340,6 +356,7 @@ public enum ReviewRules {
                     if kind == .line, s.contains(where: \.isNewline) { say(at, "\(k) must be one line") }
                 case .bool: if CFGetTypeID(v as CFTypeRef) != CFBooleanGetTypeID() { say(at, "\(k) must be true or false") }
                 case .severity: if (v as? String).flatMap(ReviewRule.Severity.init) == nil { say(at, "\(k) must be must or should") }
+                case .category: if (v as? String).flatMap(ReviewRule.Category.init) == nil { say(at, "\(k) must be one of " + ReviewRule.Category.allCases.map(\.rawValue).joined(separator: ", ")) }
                 case .list, .paths:
                     guard let l = v as? [String] else { say(at, "\(k) must be a list of texts"); continue }
                     if l.count > maxList { say(at, "\(k) has more than \(maxList) entries") }

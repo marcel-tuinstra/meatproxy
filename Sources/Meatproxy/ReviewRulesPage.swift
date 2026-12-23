@@ -36,7 +36,8 @@ struct ReviewRulesPage: View {
             if let editing {
                 let now = rules.first { $0.id == editing }
                 PageCrumb(parent: "Rules", title: now?.rule.title ?? "New rule", icon: "eye") { go(nil) }
-                RuleForm(scope: scope, applied: now, taken: Set(rules.map(\.id)), level: level) { go(nil) }.id(editing)
+                let below = model.reviewRules.below(scope).first { $0.id == editing }
+                RuleForm(scope: scope, applied: now, below: below?.rule, taken: Set(rules.map(\.id)), level: level) { go(nil) }.id(editing)
             } else {
                 PageCrumb(parent: "General", title: "Review rules", icon: "eye", back: back)
                 Text("What the Department of Reviews checks, besides looking for what is plainly wrong. A rule for one repo wins from the same rule for every repo.").prose()
@@ -85,15 +86,22 @@ struct ReviewRulesPage: View {
             Text(scope == .everywhere ? "No rules yet. The reviewer looks for wrong results, crashes, lost data and security holes; a rule adds what matters to you."
                                       : "No rules yet, for every repo or for this one alone.").prose().padding(14).frame(maxWidth: .infinity, alignment: .leading).spelWell(pad: 0)
         } else {
-            RowCard(title: "Rules · \(rules.filter(\.rule.enabled).count) on") {
+            SectionHead("Rules · \(rules.filter(\.rule.enabled).count) on")
+            ForEach(ReviewRule.Category.allCases.map(Optional.some) + [nil], id: \.self) { c in group(c, rules.filter { $0.rule.category == c }) }
+        }
+        let lost = model.reviewRules.orphans(scope)
+        if !lost.isEmpty { StatusLine(ok: false, text: "The file changes rules that do not exist: \(lost.joined(separator: ", ")). They do nothing.") }
+    }
+
+    @ViewBuilder private func group(_ c: ReviewRule.Category?, _ rules: [ReviewRuleBook.Applied]) -> some View {
+        if !rules.isEmpty {
+            RowCard(title: c?.title ?? "Other") {
                 ForEach(Array(rules.enumerated()), id: \.element.id) { k, a in
                     if k > 0 { RowDivider() }
                     row(a)
                 }
             }
         }
-        let lost = model.reviewRules.orphans(scope)
-        if !lost.isEmpty { StatusLine(ok: false, text: "The file changes rules that do not exist: \(lost.joined(separator: ", ")). They do nothing.") }
     }
 
     private func row(_ a: ReviewRuleBook.Applied) -> some View {
@@ -211,11 +219,14 @@ private struct RuleForm: View {
     @EnvironmentObject private var model: AppModel
     let scope: ReviewRuleBook.Scope
     let applied: ReviewRuleBook.Applied?
+    /// the rule as it is in the layers below this one, if it is there
+    let below: ReviewRule?
     let taken: Set<String>
     let level: ReviewRuleBook.Origin
     let done: () -> Void
     @State private var title: String
     @State private var severity: ReviewRule.Severity
+    @State private var category: ReviewRule.Category?
     @State private var paths: String
     @State private var when: String
     @State private var why: String
@@ -225,10 +236,11 @@ private struct RuleForm: View {
     @FocusState private var focus: Field?
     enum Field { case title, paths, when, why, good, not }
 
-    init(scope: ReviewRuleBook.Scope, applied: ReviewRuleBook.Applied?, taken: Set<String>, level: ReviewRuleBook.Origin, done: @escaping () -> Void) {
-        self.scope = scope; self.applied = applied; self.taken = taken; self.level = level; self.done = done
+    init(scope: ReviewRuleBook.Scope, applied: ReviewRuleBook.Applied?, below: ReviewRule?, taken: Set<String>, level: ReviewRuleBook.Origin, done: @escaping () -> Void) {
+        self.scope = scope; self.applied = applied; self.below = below; self.taken = taken; self.level = level; self.done = done
         let r = applied?.rule
         _title = State(initialValue: r?.title ?? ""); _severity = State(initialValue: r?.severity ?? .should)
+        _category = State(initialValue: r?.category)
         _paths = State(initialValue: r?.paths.joined(separator: ", ") ?? ""); _when = State(initialValue: r?.when ?? "")
         _why = State(initialValue: r?.why ?? ""); _good = State(initialValue: r?.good ?? ""); _not = State(initialValue: r?.not.joined(separator: "\n") ?? "")
     }
@@ -239,7 +251,12 @@ private struct RuleForm: View {
         var id = applied?.id ?? (title.isEmpty ? "" : ReviewRules.id(from: title))
         if applied == nil, taken.contains(id) { id += "-" + String((2...).first { !taken.contains("\(id)-\($0)") } ?? 2) }
         return ReviewRule(id: id, title: t(title), severity: severity, enabled: applied?.rule.enabled ?? true, paths: parts(paths, CharacterSet(charactersIn: ",").union(.newlines)),
-                          when: t(when), why: t(why), good: t(good), not: parts(not, .newlines))
+                          when: t(when), why: t(why), good: t(good), not: parts(not, .newlines), category: category)
+    }
+    /// “Other” is no category. A change cannot take one away, so a rule that has one below offers no “Other”.
+    private var categories: [LiftedSegments<ReviewRule.Category?>.Item] {
+        let none = applied?.origin == level || below?.category == nil
+        return ReviewRule.Category.allCases.map { .init(id: $0, title: $0.title) } + (none ? [.init(id: nil, title: "Other")] : [])
     }
 
     var body: some View {
@@ -249,6 +266,10 @@ private struct RuleForm: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("How heavy").font(.s13m).foregroundStyle(Color.inkText)
                 LiftedSegments(items: [.init(id: .must, title: "To fix"), .init(id: .should, title: "To consider")], selected: severity) { severity = $0 }.accessibilityLabel("How heavy")
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Category").font(.s13m).foregroundStyle(Color.inkText)
+                LiftedSegments(items: categories, selected: category) { category = $0 }.accessibilityLabel("Category")
             }
             field("Broken when", .when, "What the reviewer looks for.", "A database query has no tenantId in its where.", $when, lines: 2...6)
             field("Why (optional)", .why, "", "One customer would see another's data.", $why, lines: 1...4)
@@ -312,8 +333,8 @@ extension AppModel {
     /// The demo's rules: made up, for the made-up repos.
     nonisolated static var demoReviewRules: ReviewRuleBook {
         var b = ReviewRuleBook()
-        b.set(ReviewRule(id: "test-proves-it", title: "A test checks the outcome", severity: .should, when: "A new test passes whether or not the change works.", why: "It looks covered and is not.", good: "It compares the result with what you expect.", not: ["Snapshots of a whole screen."]), in: .everywhere)
-        let empty = ReviewRule(id: "empty-list", title: "An empty list is handled", severity: .should, when: "Code divides by, or takes the first of, a list that can be empty.", why: "New customers have no orders yet.")
+        b.set(ReviewRule(id: "test-proves-it", title: "A test checks the outcome", severity: .should, when: "A new test passes whether or not the change works.", why: "It looks covered and is not.", good: "It compares the result with what you expect.", not: ["Snapshots of a whole screen."], category: .tests), in: .everywhere)
+        let empty = ReviewRule(id: "empty-list", title: "An empty list is handled", severity: .should, when: "Code divides by, or takes the first of, a list that can be empty.", why: "New customers have no orders yet.", category: .reliability)
         b.set(empty, in: .everywhere)
         let shop = ReviewRuleBook.Scope.repo("acme/shopfront")
         var heavier = empty; heavier.severity = .must; b.set(heavier, in: shop)

@@ -74,6 +74,8 @@ struct ReviewRulesTests {
             (#"{"version":1,"everywhere":{"change":{"a":{"severty":"must"}}}}"#, "everywhere.change.a: “severty”"),
             (#"{"version":1,"everywhere":{"change":{"a":{"severity":"high"}}}}"#, "must be must or should"),
             (#"{"version":1,"everywhere":{"change":{"a":{"enabled":1}}}}"#, "true or false"),
+            (#"{"version":1,"everywhere":{"change":{"a":{"category":"style"}}}}"#, "category must be one of"),
+            (#"{"version":1,"everywhere":{"add":[{"id":"a","title":"T","severity":"must","when":"W","category":"other"}]}}"#, "category must be one of"),
             (#"{"version":1,"everywhere":{"change":{"a":{"id":"b"}}}}"#, "“id” is not a field"),
             (#"{"version":1,"repos":{"shop":{}}}"#, "not owner/name"),
             (#"{"version":1,"repos":{"acme/shop":{},"Acme/Shop":{}}}"#, "there twice"),
@@ -106,6 +108,7 @@ struct ReviewRulesTests {
 
     @Test func theShippedSetIsReadable() throws {
         #expect(try ReviewRules.readExport(Data(ReviewRules.builtInJSON.utf8)) == ReviewRules.builtIn)
+        #expect(ReviewRules.builtIn.allSatisfy { $0.category != nil })
     }
 
     // MARK: handing them over
@@ -123,6 +126,17 @@ struct ReviewRulesTests {
         let md = ReviewRules.exportMarkdown(b, shop, now: Date(timeIntervalSince1970: 0))
         #expect(md.contains("## Every query filters on tenant") && md.contains("`src/**/*.ts`") && md.contains("1970-01-01") && !md.contains("A lookup is checked"))
         #expect(throws: ReviewRules.Failure.self) { try ReviewRules.readExport(Data(#"{"version":1,"rules":[]}"#.utf8)) }
+    }
+
+    @Test func aCategoryYouChangeTravelsAlong() throws {
+        var b = ReviewRuleBook(), mine = ReviewRules.builtIn[0]; mine.category = .ux
+        b.set(mine, in: .everywhere)
+        let read = try ReviewRules.readBook(ReviewRules.encoder().encode(b))
+        let sent = try ReviewRules.readExport(ReviewRules.exportJSON(read, shop))
+        var theirs = ReviewRuleBook()
+        #expect(theirs.plan(sent, into: shop).filter { $0.kind != .same }.map(\.kind) == [.changed(["category"])])
+        for r in sent { theirs.set(r, in: shop) }
+        #expect(theirs.rules(shop).first?.rule == mine)
     }
 
     // MARK: in a review
