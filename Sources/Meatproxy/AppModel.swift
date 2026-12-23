@@ -117,6 +117,8 @@ final class AppModel: ObservableObject {
     var factoryRoots: [String] { projectSettings.factoryRoots }
     /// Wakes each factory's CEO (D47). With --fixture its runtime is a stand-in that only waits, so a demo never runs a CEO.
     let heartbeats: HeartbeatCenter
+    /// the Department of Reviews: the repos you chose and their pull requests
+    let reviews: ReviewCenter
     /// alerts as notifications (D49), from server checks and site checks, without crying wolf
     let alerts = AlertCenter()
     private let alertTracker = AlertTracker()
@@ -191,6 +193,8 @@ final class AppModel: ObservableObject {
         projectSettings = self.firstRun ? ProjectSettings() : fixture ? Self.fixtureProjects : (projectStore?.load() ?? ProjectSettings())
         projectStamp = projectStore?.modified
         heartbeats = HeartbeatCenter(runner: fixture ? Self.demoHeartbeat : HeartbeatRunner())
+        reviews = fixture ? Self.demoReviews(FileManager.default.temporaryDirectory.appendingPathComponent("meatproxy-fixture/Meatproxy/reviews")) : ReviewCenter(runner: heartbeats.runner)
+        if self.firstRun { reviews.setLedger(ReviewLedger()) }
         if fixture && !self.firstRun { fixtureFactory = Self.writeFixtureFactory() }
         // the demo's mine is made up, in a temporary folder; its digs read no sessions
         if fixture, let folder = Self.writeFixtureMine() {
@@ -198,6 +202,9 @@ final class AppModel: ObservableObject {
             heartbeats.prepareMine = { _, _, _ in 1 }
         }
         monitor = ServerMonitor(configs: configs, run: fixture ? Self.demoRunner : ServerProbe.run)
+        reviews.providerDown = { [weak self] in MainActor.assumeIsolated { self?.collector?.status.down(Heartbeat.Runtime.claude.rawValue) } }
+        reviews.changed = { [weak self] in MainActor.assumeIsolated { self?.refresh(); self?.objectWillChange.send() } }
+        reviews.finished = { [weak self] it in MainActor.assumeIsolated { self?.reviewFinished(it) } }
         // a dig whose digest is written begins (or finds nothing): the island and the mine's card show it at once
         heartbeats.mineStarted = { [weak self] sessions, started in MainActor.assumeIsolated { self?.digStarted(sessions: sessions, started: started) } }
         controller.onChange = { [weak self] s in self?.selection = s }
@@ -373,6 +380,7 @@ final class AppModel: ObservableObject {
                             """]))
             w.mine = mineProject()
             w.mineLook = mineLook
+            w.reviewLook = reviewLook
             // window shots: Claude Code signed out, without touching a login
             if debugSignedOut { w.signIns = [SignIn(runtime: .claude, since: Date().addingTimeInterval(-3 * 3600))] }
             if debugOpsHeld { w.opsHeld = OpsHeld(requests: ["Let Pebble Puzzles read its nightly build log", "Find out why the trusted CI job keeps hitting its 60-minute limit"],
@@ -419,6 +427,7 @@ final class AppModel: ObservableObject {
                 w.opsState = self.opsOrbitState(w.ops)
                 w.mine = self.mineProject()
                 w.mineLook = self.mineLook
+                w.reviewLook = self.reviewLook
                 w.signIns = self.heartbeats.runner.signIns()
                 w.opsHeld = self.opsHeld()
                 self.markLiveRuns(&w)
@@ -1056,7 +1065,7 @@ final class AppModel: ObservableObject {
         } catch { status = "Could not \(on ? "set up" : "remove") the launch agent: \(error.localizedDescription)" }
     }
 
-    private func changeProjects(_ change: (inout ProjectSettings) -> Void) {
+    func changeProjects(_ change: (inout ProjectSettings) -> Void) {
         change(&projectSettings)
         if let projectStore {
             do { try projectStore.save(projectSettings); projectStamp = projectStore.modified }
@@ -1232,7 +1241,7 @@ final class AppModel: ObservableObject {
     /// The kill switch (D48): nothing starts, and running CEOs are stopped.
     func setPauseAll(_ on: Bool) {
         changeProjects { $0.pauseAll = on }
-        if on { heartbeats.runner.stopAll() }
+        if on { reviews.pause(); heartbeats.runner.stopAll() }
     }
 
     /// Lifts a hold (the CI breaker) and wakes the CEO.
@@ -1457,6 +1466,7 @@ final class AppModel: ObservableObject {
     /// One tick of the heartbeat: start whoever is due, and redraw (last run, next beat, a countdown).
     func beat() {
         heartbeats.checkSignIn()
+        tickReviews()
         if projectSettings.devops.enabled, heartbeats.state(EngineRoom.folder.path, heartbeat: projectSettings.devops.heartbeat).next != nil { prepareEngineRoomIfStale() }
         let names = Dictionary(world.projects.map { ($0.root, $0.name) }, uniquingKeysWith: { a, _ in a })
         heartbeats.tick(projectSettings, names: names) { [weak self] root, run in
@@ -1537,6 +1547,12 @@ final class AppModel: ObservableObject {
     }
     /// a dig runs, or its digest is being written
     var mineDigging: Bool { mineState.running || heartbeats.mineBusy }
+    /// the Department of Reviews: its list of repos is open, what there is to choose from, or why there is no list
+    @Published var pickingRepos = false
+    /// window shots: the first review that found something is opened
+    var debugReviewOpen = false
+    @Published var repoChoices: [ReviewDesk.Repo]?
+    @Published var repoError: String?
     /// window shots: the miners at work without a real dig
     var debugDigging = false
     /// its last and next dig
@@ -1637,6 +1653,7 @@ final class AppModel: ObservableObject {
     nonisolated static var fixtureProjects: ProjectSettings {
         var s = ProjectSettings(projects: [.init(root: Fixture.factoryRoot, pinned: true, factory: true)])
         s.mine.enabled = true
+        s.reviews.repos = Array(demoRepos.prefix(3))
         // the demo shows the Server room's agent at work: Send to DevOps and Let DevOps do it on the cards
         s.devops.enabled = true
         return s

@@ -163,3 +163,18 @@ extension CampusScene {
         return ("The mine", "next dig \(f.string(from: next))")
     }
 }
+
+extension CampusScene {
+    /// The plate over the Department of Reviews: what is being read, or how many reviews wait for you.
+    func showReviews(tag o: Overlay?) {
+        content.childNode(withName: "reviews:tag")?.removeFromParent()
+        guard let o, let fp = art?.footprints["building:reviews"] else { return }
+        let t = SKSpriteNode(texture: SKTexture(cgImage: o.image))
+        t.name = "reviews:tag"
+        t.size = CGSize(width: o.rect.width * px * 0.85, height: o.rect.height * px * 0.85)
+        t.anchorPoint = CGPoint(x: -o.rect.minX / o.rect.width, y: o.rect.maxY / o.rect.height)
+        t.zPosition = 4005
+        t.position = scenePoint(project(fp.midX - 1, fp.minY + 0.5, ground("building:reviews") + 46))
+        content.addChild(t)
+    }
+}

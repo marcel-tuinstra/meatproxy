@@ -49,6 +49,7 @@ extension AppModel {
                        menu: .go, menuTitle: "Campus", shortcut: KeyboardShortcut("1", modifiers: .command)) { [weak self] in self?.goCampus() },
             AppCommand(id: "go.engine", title: "Server room", detail: "Servers, services, the DevOps agent", icon: "server", group: .go, keys: "⌘2",
                        menu: .go, menuTitle: "Server Room", shortcut: KeyboardShortcut("2", modifiers: .command)) { [weak self] in self?.goServerRoom() },
+            AppCommand(id: "go.reviews", title: "Department of Reviews", detail: "Pull requests in the repos you chose", icon: "eye", group: .go) { [weak self] in self?.goReviews() },
             AppCommand(id: "go.mine", title: "The mine", detail: "Lessons from your sessions", icon: "pick", group: .go) { [weak self] in self?.goMine() },
             // N is a plain key: the menu binds it only while nothing takes typing (`plainKeysFree`)
             AppCommand(id: "go.next", title: "Next that needs you", detail: "Questions and chats that wait", icon: "bang", group: .go, keys: "N",
@@ -167,7 +168,9 @@ extension AppModel {
                          AppCommand(id: "c.mine-settings", title: "Mine settings", icon: "gear", group: .show) { [weak self] in self?.settingsPage = "general"; self?.settingsOpen = true }]
             } else if k == "reviews" {
                 title = "Department of Reviews"
-                items = [AppCommand(id: "c.focus", title: "Go there", icon: "tower", group: .go) { [weak self] in self?.controller.focusBuilding(k) }]
+                items = [AppCommand(id: "c.reviews", title: "Open the department", detail: "Its repos and pull requests", icon: "eye", group: .go) { [weak self] in self?.goReviews() },
+                         AppCommand(id: "c.reviews-repos", title: "Choose repos", icon: "branch", group: .act) { [weak self] in self?.pickingRepos = true; self?.goReviews() },
+                         AppCommand(id: "c.reviews-settings", title: "Review settings", icon: "gear", group: .show) { [weak self] in self?.settingsPage = "general"; self?.settingsOpen = true }]
             } else {
                 title = Provider(rawValue: k)?.displayName ?? k
                 items = [AppCommand(id: "c.focus", title: "Open \(title)", icon: "tower", group: .go) { [weak self] in self?.controller.focusBuilding(k) }]

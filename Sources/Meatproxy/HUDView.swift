@@ -283,6 +283,16 @@ struct HUDView: View {
             else if step.hasPrefix("zoom:"), let f = Double(step.dropFirst(5)) { model.controller.zoom(CGFloat(f)) }
             else if step == "engine" { model.controller.focusBuilding("engine") }
             else if step == "mine" { model.goMine() }
+            // the Department of Reviews; "reviews:pick" with its list of repos open
+            // "reviews:ready": the demo's review waits for Post, opened; "reviews:post" presses it
+            else if step == "reviews:ready" || step == "reviews:post" {
+                let id = "acme/shopfront#42"
+                if step == "reviews:post" { model.reviews.post(id) } else {
+                    var l = model.reviews.ledger; l[id]?.state = .ready; model.reviews.setLedger(l)
+                    model.debugReviewOpen = true; model.refresh(); model.goReviews()
+                }
+            }
+            else if step == "reviews" || step == "reviews:pick" { model.pickingRepos = step == "reviews:pick"; model.goReviews() }
             // the miners at work (or not) without a real dig
             else if step == "mine:dig" || step == "mine:off" { model.debugDigging = step == "mine:dig"; model.refresh() }
             else if step == "signedout" { model.debugSignedOut = true; model.refresh() }
@@ -395,6 +405,7 @@ private struct LocationPlate: View {
             if let d = s.decisionID { c.append(Crumb(icon: "bang", name: decisionCrumb(world.decision(project: World.opsID, d)?.decision))) }
             return c
         }
+        if s.reviews { c.append(Crumb(icon: "eye", name: "Department of Reviews")); return c }
         if s.mine {
             c.append(Crumb(icon: "pick", name: "The mine"))
             if let d = s.decisionID { c.append(Crumb(icon: "bang", name: decisionCrumb(world.decision(project: World.mineID, d)?.decision))) }

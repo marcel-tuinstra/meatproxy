@@ -298,6 +298,19 @@ public struct World: Sendable, Hashable {
         public init(lessons: Int = 0, digging: Bool = false, next: Date? = nil) { self.lessons = lessons; self.digging = digging; self.next = next }
     }
     public var mineLook = MineLook()
+    /// What the island shows of the Department of Reviews: how many repos it watches, how many pull requests wait, the
+    /// one being read ("shop #7"), and how many finished reviews wait for your Post.
+    public struct ReviewLook: Hashable, Sendable {
+        public var repos: Int, waiting: Int, reading: String?, ready: Int
+        public init(repos: Int = 0, waiting: Int = 0, reading: String? = nil, ready: Int = 0) { self.repos = repos; self.waiting = waiting; self.reading = reading; self.ready = ready }
+        public var line: String {
+            if repos == 0 { return "watches nothing yet · choose its repos" }
+            if ready > 0 { return "\(ready) review\(ready == 1 ? " waits" : "s wait") for your Post" }
+            if let reading { return "reading \(reading)" + (waiting > 1 ? " · \(waiting - 1) in the queue" : "") }
+            return (waiting > 0 ? "\(waiting) in the queue" : "nothing to review") + " · watches \(repos) repo\(repos == 1 ? "" : "s")"
+        }
+    }
+    public var reviewLook = ReviewLook()
     /// the runtimes whose CLI is signed out: every run on them waits, so it heads Needs you
     public var signIns: [SignIn] = []
     /// the DevOps agent used up its day while factories still wait for it: without a Run now they wait until tomorrow

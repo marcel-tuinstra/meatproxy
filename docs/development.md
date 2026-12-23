@@ -36,7 +36,9 @@ step is one of:
 - **Mouse and keys:** `hover:x,y`, `click:x,y` and `uiclick:x,y` (the last through the window, so HUD buttons get it).
 - **The campus:** `hour:<h>`, `clock:<s>` (the island's own clock: the train leaves at 30), `look:<i>:<j>:<scale>` (the
   camera on a tile), `motion:off` (as with Reduce motion), `apart:<tower>`, `mark:<k>`, `life:demo`, `leave:<project id>` (a floor leaves its
-  tower), `devops:<server>` (the DevOps agent at work at that server's rack; `devops:off` ends it).
+  tower), `devops:<server>` (the DevOps agent at work at that server's rack; `devops:off` ends it),
+  `reviews` (the Department of Reviews), `reviews:pick` (its list of repos), `reviews:ready` (a review that waits for
+  Post, opened; `reviews:post` presses it).
 - **Settings that change every screen:** `text:larger` (Text size Larger), `keys:off` (single-key shortcuts off).
 - **Waiting:** `wait:<seconds>`.
 

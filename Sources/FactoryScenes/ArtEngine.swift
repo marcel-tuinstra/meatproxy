@@ -88,7 +88,9 @@ public final class ArtEngine: NSObject, WKURLSchemeHandler {
                                     "quests": Array(world.needsYou.compactMap { Self.questLabel($0) }.prefix(2)), "night": night, "racks": racks,
                                     "engine": ["total": sum.total, "warn": sum.warn, "down": sum.down],
                                     // the mine (its gems, the waiting proposals, the portal lamp while a dig runs)
-                                    "mine": ["lessons": world.mineLook.lessons, "waiting": world.mine?.factory?.openDecisions.count ?? 0, "digging": world.mineLook.digging]]
+                                    "mine": ["lessons": world.mineLook.lessons, "waiting": world.mine?.factory?.openDecisions.count ?? 0, "digging": world.mineLook.digging],
+                                    // the paper that piles up at the Department of Reviews
+                                    "reviews": ["waiting": world.reviewLook.waiting + world.reviewLook.ready]]
         return CampusArt(try await call("return await window.sf.campus(input)", ["input": input]))
     }
 

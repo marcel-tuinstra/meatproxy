@@ -51,6 +51,10 @@ the mandate you set. He only bothers you when he needs a yes. He always needs a 
 does only what each server allows, and writes a journal. While it works, you can watch it squat at the rack, plumber-style.
 It's basically you, but awake.
 
+**The Department of Reviews.** Choose the repos it watches. Every new pull request there gets read by a man in a cubicle
+and commented on in your name, signed as written by an AI. He never approves or merges anything. He would need a form
+for that.
+
 ## Abandoned a project? Poof.
 
 ![A floor leaves the Claude tower in a cloud of blocks, and the floors above drop into place](docs/images/poof.webp)
