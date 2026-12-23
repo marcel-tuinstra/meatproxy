@@ -115,9 +115,10 @@ struct ReviewRulesTests {
         var off = Self.lookup; off.enabled = false; b.set(off, in: shop)
         let sent = try ReviewRules.readExport(ReviewRules.exportJSON(b, shop, now: Date(timeIntervalSince1970: 0)))
         var theirs = ReviewRuleBook(); theirs.set(Self.lookup, in: .everywhere); theirs.set(Self.tests, in: .everywhere)
-        #expect(theirs.plan(sent, into: shop).map(\.kind) == [.changed(["enabled"]), .new])
+        // the shipped rules travel along and are already there; only yours differ
+        #expect(theirs.plan(sent, into: shop).filter { $0.kind != .same }.map(\.kind) == [.changed(["enabled"]), .new])
         for r in sent { theirs.set(r, in: shop) }
-        #expect(theirs.plan(sent, into: shop).allSatisfy { $0.kind == .same } && theirs.rules(shop).map(\.id) == ["unchecked-lookup", "missing-test", "tenant-filter"])
+        #expect(theirs.plan(sent, into: shop).allSatisfy { $0.kind == .same } && theirs.rules(shop).map(\.id) == ReviewRules.builtIn.map(\.id) + ["unchecked-lookup", "missing-test", "tenant-filter"])
         // for people and other agents: only what is on
         let md = ReviewRules.exportMarkdown(b, shop, now: Date(timeIntervalSince1970: 0))
         #expect(md.contains("## Every query filters on tenant") && md.contains("`src/**/*.ts`") && md.contains("1970-01-01") && !md.contains("A lookup is checked"))
@@ -132,10 +133,15 @@ struct ReviewRulesTests {
             try ReviewDesk.prepare(item, rules: b, at: d, tool: f.tool)
             return ReviewDesk.request(root: d.path, heartbeat: ReviewSettings().heartbeat, reason: .review(repo: "acme/shop", number: 7))
         }
+        // nothing of your own: the reviewer gets the shipped set
+        let shipped = try request(ReviewRuleBook()).prompt
+        #expect(ReviewRules.builtIn.allSatisfy { shipped.contains("Rule: `\($0.id)`") } && !ReviewRules.builtIn.isEmpty)
         // no rules: the review is what it was
-        let plain = try request(ReviewRuleBook())
+        var none = ReviewRuleBook()
+        for var r in ReviewRules.builtIn { r.enabled = false; none.set(r, in: .everywhere) }
+        let plain = try request(none)
         #expect(!plain.prompt.contains("# Rules") && plain.jsonSchema?.contains("\"rule\"") == false)
-        var b = ReviewRuleBook(); b.set(Self.lookup, in: .everywhere); b.set(Self.tenant, in: shop)
+        var b = none; b.set(Self.lookup, in: .everywhere); b.set(Self.tenant, in: shop)
         let r = try request(b), schema = try #require(r.jsonSchema)
         // the change is in src/cart.js: a rule about .ts files stays out
         #expect(r.prompt.contains("# Rules") && r.prompt.contains(Self.lookup.when) && !r.prompt.contains("tenantId"))
