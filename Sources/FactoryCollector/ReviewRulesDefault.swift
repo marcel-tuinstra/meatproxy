@@ -251,7 +251,8 @@ extension ReviewRules {
           "good": "A changed role is logged with who did it, for whom and when, without secrets or personal data.",
           "not": [
             "A repo that logs no such events anywhere, such as a small local tool.",
-            "Ordinary debug logging."
+            "Ordinary debug logging.",
+            "People who change or delete ordinary data of their own, such as an address or a note."
           ]
         }
       ]

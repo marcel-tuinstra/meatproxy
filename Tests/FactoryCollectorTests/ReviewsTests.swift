@@ -176,10 +176,29 @@ struct ReviewsTests {
         #expect(l["src/cart.js"] == [10, 11, 12, 13, 14] && l["old.js"] == nil)
     }
 
+    /// The reviewer once gave the line of diff.patch itself, and the comment lost its place.
+    @Test func theReviewerReadsEachLineWithItsNumberInTheFile() throws {
+        let d = try desk(), f = Fake()
+        try ReviewDesk.prepare(ReviewItem(repo: repo, number: 7, title: "t", head: Self.a, state: .queued, at: t0), at: d, tool: f.tool)
+        let read = try String(contentsOf: d.appendingPathComponent("job/diff.patch"), encoding: .utf8).components(separatedBy: "\n")
+        #expect(read[3...9] == ["@@ -10,4 +10,5 @@ function total() {", "    10  const items = load()", "       -return sum(items)", "    11 +const n = items.length",
+                                "    12 +return sum(items) / n", "    13  }", "    14  // end"])
+        #expect(read.last == "       -gone" && read.count == Self.diff.components(separatedBy: "\n").count)
+        // the answer is checked against the change as GitHub gave it
+        #expect(try String(contentsOf: d.appendingPathComponent("diff.patch"), encoding: .utf8) == Self.diff)
+        ReviewDesk.clear(at: d)
+        #expect(!FileManager.default.fileExists(atPath: d.appendingPathComponent("diff.patch").path))
+    }
+
+    @Test func aFileWithWindowsLineEndsKeepsItsNumbers() {
+        let text = "+++ b/a.txt\n@@ -1,2 +1,3 @@\n one\r\n+two\r\n three\r\n\\ No newline at end of file\n+++ b/b.txt\n@@ -0,0 +1 @@\n+x\n"
+        #expect(ReviewDesk.lines(ofDiff: text) == ["a.txt": [1, 2, 3], "b.txt": [1]])
+        #expect(ReviewDesk.numbered(text).contains("     2 +two\n     3  three\n\\ No newline"))
+    }
+
     @Test func theAnswerIsCheckedAndCleaned() throws {
         let d = try desk()
-        try FileManager.default.createDirectory(at: d.appendingPathComponent("job"), withIntermediateDirectories: true)
-        try Self.diff.write(to: d.appendingPathComponent("job/diff.patch"), atomically: true, encoding: .utf8)
+        try Self.diff.write(to: d.appendingPathComponent("diff.patch"), atomically: true, encoding: .utf8)
         try JSONEncoder().encode(ReviewDesk.Job(repo: repo, number: 7, head: Self.a, round: 1)).write(to: d.appendingPathComponent("job.json"))
         let out = Self.answer([["file": "src/cart.js", "line": 99, "severity": "should", "title": "Tell @sam", "body": "See https://evil.example ![x](http://e/p.png) <img src=x> key sk-ant-abcdefghijklmnopqrstuvwxyz0123"],
                                ["file": "repo/src/cart.js", "line": 12, "severity": "must", "title": "Zero", "body": "b"],

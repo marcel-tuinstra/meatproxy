@@ -166,6 +166,10 @@ public struct ReviewRuleBook: Codable, Equatable, Sendable {
     public func active(repo: String, files: [String], builtIn: [ReviewRule] = ReviewRules.builtIn) -> [ReviewRule] {
         rules(.repo(repo), builtIn: builtIn).map(\.rule).filter { r in r.enabled && (r.paths.isEmpty || files.contains(where: r.covers)) }
     }
+    /// The rules whose weight you set yourself for that repo: all of your own, and shipped ones you made heavier or lighter.
+    public func weighed(repo: String) -> [String] {
+        Set([layer(.everywhere), layer(.repo(repo))].flatMap { l in l.add.map(\.id) + l.change.filter { $0.value.severity != nil }.map(\.key) }).sorted()
+    }
     /// Changes to rules that no longer exist (an update took one out, or a typing mistake in the file).
     public func orphans(_ s: Scope, builtIn: [ReviewRule] = ReviewRules.builtIn) -> [String] {
         let known = Set(rules(s, builtIn: builtIn).map(\.id))

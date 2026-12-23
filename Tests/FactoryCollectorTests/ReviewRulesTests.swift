@@ -165,15 +165,33 @@ struct ReviewRulesTests {
 
     @Test func aFindingCarriesItsRuleAndTheRulesWeight() throws {
         let d = try folder()
-        try FileManager.default.createDirectory(at: d.appendingPathComponent("job"), withIntermediateDirectories: true)
-        try ReviewsTests.diff.write(to: d.appendingPathComponent("job/diff.patch"), atomically: true, encoding: .utf8)
-        try JSONEncoder().encode(ReviewDesk.Job(repo: "acme/shop", number: 7, head: a, round: 1, rules: [Self.tests, Self.tenant])).write(to: d.appendingPathComponent("job.json"))
+        try ReviewsTests.diff.write(to: d.appendingPathComponent("diff.patch"), atomically: true, encoding: .utf8)
+        try JSONEncoder().encode(ReviewDesk.Job(repo: "acme/shop", number: 7, head: a, round: 1, rules: [Self.tests, Self.tenant], weighed: ["missing-test"])).write(to: d.appendingPathComponent("job.json"))
         func f(_ rule: String) -> [String: Any] { ["file": "src/cart.js", "line": 12, "severity": "must", "title": rule, "body": "b", "rule": rule] }
         let r = try #require(ReviewDesk.harvest(at: d, output: Data(ReviewsTests.answer([f("missing-test"), f("general"), f("tenant-filter"), f("made-up")]).utf8)))
         #expect(r.review.findings.map(\.title) == ["general", "made-up", "missing-test"] && r.review.findings.map(\.rule) == [nil, nil, "missing-test"])
         #expect(r.review.findings[2].severity == "should" && r.dropped.count == 1)
         let item = ReviewItem(repo: "acme/shop", number: 7, title: "t", head: a, state: .ready, at: Date(), rounds: 1, reviewedHead: a, findings: r.review.findings)
         #expect(String(decoding: try #require(ReviewDesk.payload(item)), as: UTF8.self).contains("Rule: `missing-test`"))
+    }
+
+    /// A shipped rule's weight is where a finding starts: a case that loses data may weigh more. Yours stands.
+    @Test func aFindingMayWeighMoreThanAShippedRuleButNotMoreThanYours() throws {
+        let d = try folder(); try ReviewsTests.diff.write(to: d.appendingPathComponent("diff.patch"), atomically: true, encoding: .utf8)
+        func weight(_ rule: ReviewRule, says: String, weighed: [String]) throws -> String? {
+            try JSONEncoder().encode(ReviewDesk.Job(repo: "acme/shop", number: 7, head: a, round: 1, rules: [rule], weighed: weighed)).write(to: d.appendingPathComponent("job.json"))
+            let f: [String: Any] = ["file": "src/cart.js", "line": 12, "severity": says, "title": "t", "body": "b", "rule": rule.id]
+            return ReviewDesk.harvest(at: d, output: Data(ReviewsTests.answer([f]).utf8))?.review.findings.first?.severity
+        }
+        #expect(try weight(Self.tests, says: "must", weighed: []) == "must" && weight(Self.tests, says: "should", weighed: []) == "should")
+        #expect(try weight(Self.tests, says: "must", weighed: ["missing-test"]) == "should")
+        #expect(try weight(Self.lookup, says: "should", weighed: []) == "must")
+
+        // which ones are yours: a changed weight, for every repo or for this one, and each rule you wrote
+        let shipped = [Self.lookup, Self.tests]
+        var b = ReviewRuleBook(), lighter = Self.lookup, off = Self.tests; lighter.severity = .should; off.enabled = false
+        b.set(off, in: .everywhere, builtIn: shipped); b.set(lighter, in: .repo("Acme/Shop"), builtIn: shipped); b.set(Self.tenant, in: .everywhere, builtIn: shipped)
+        #expect(b.weighed(repo: "acme/shop") == ["tenant-filter", "unchecked-lookup"] && b.weighed(repo: "acme/other") == ["tenant-filter"])
     }
 
     @Test func aLedgerFromBeforeTheRulesIsKept() throws {

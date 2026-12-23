@@ -108,8 +108,9 @@ Post) and set the model, the most a review may cost ($3) and how many start a da
 both will review it.
 
 **Its rules.** Settings › General › **Edit rules** is where you say what it checks, on top of what is plainly wrong. Pick
-Every repo or one repo at the top; a rule for one repo wins from the same rule for every repo. Meatproxy ships with an
-empty set for now. Each finding names the rule it is about.
+Every repo or one repo at the top; a rule for one repo wins from the same rule for every repo. Meatproxy ships with
+23 rules, which you can change or switch off. Each finding names the rule it is about. The reviewer may call a finding
+heavier than a shipped rule says, for example when merging would lose data; a weight you set yourself stands.
 
 **Export** gives someone else the rules as they hold there: `.json` for another Meatproxy (they press **Import** and see
 what changes first), or `.md` for people and for agents that read `AGENTS.md` or `CLAUDE.md`. Your rules are in
