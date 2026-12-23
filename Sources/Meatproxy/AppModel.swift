@@ -1554,8 +1554,9 @@ final class AppModel: ObservableObject {
     var mineDigging: Bool { mineState.running || heartbeats.mineBusy }
     /// the Department of Reviews: its list of repos is open, what there is to choose from, or why there is no list
     @Published var pickingRepos = false
-    /// window shots: the first review that found something is opened
-    var debugReviewOpen = false
+    /// What you opened in the Department of Reviews. Kept here, not in the views: ScrollFit builds those anew when the
+    /// panel starts to scroll, and what was open would close again.
+    @Published var openReviewParts: Set<String> = []
     @Published var repoChoices: [ReviewDesk.Repo]?
     @Published var repoError: String?
     /// window shots: the miners at work without a real dig

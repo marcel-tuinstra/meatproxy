@@ -68,6 +68,17 @@ struct ReviewsTests {
     }
     static let bug: [String: Any] = ["file": "src/cart.js", "line": 12, "severity": "must", "title": "An empty cart divides by zero", "body": "With no items n is 0 and the total is NaN."]
 
+    // MARK: the list
+
+    @Test func whatWaitsForYourPostIsListedFirst() {
+        func item(_ n: Int, _ state: ReviewItem.State, minutes: Double) -> ReviewItem {
+            ReviewItem(repo: repo, number: n, title: "", head: Self.a, state: state, at: t0.addingTimeInterval(minutes * 60))
+        }
+        let items = [item(1, .noted, minutes: 9), item(2, .posted, minutes: 8), item(3, .failed, minutes: 7), item(4, .queued, minutes: 6),
+                     item(5, .reviewing, minutes: 5), item(6, .ready, minutes: 1), item(7, .ready, minutes: 2)]
+        #expect(items.sorted(by: ReviewItem.listedBefore).map(\.number) == [7, 6, 5, 4, 3, 2, 1])
+    }
+
     // MARK: settings
 
     @Test func onlyRealRepoNamesAreKept() throws {

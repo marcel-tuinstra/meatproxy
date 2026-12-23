@@ -107,6 +107,10 @@ approves, asks for changes or merges. In Settings › General you can switch pos
 Post) and set the model, the most a review may cost ($3) and how many start a day (10). Choose a repo on one Mac only, or
 both will review it.
 
+**In the panel** a reviewed pull request shows how much was found: a triangle counts what to fix, a ring what to consider.
+Each finding is one line; press it for the file and line, what is wrong and the rule. The reviewer's account of the whole
+change is under **About this change**. A review that waits for your Post is at the top of the list.
+
 **Its rules.** Settings › General › **Edit rules** is where you say what it checks, on top of what is plainly wrong. Pick
 Every repo or one repo at the top; a rule for one repo wins from the same rule for every repo. Meatproxy ships with
 23 rules, which you can change or switch off. Each finding names the rule it is about. The reviewer may call a finding

@@ -284,12 +284,14 @@ struct HUDView: View {
             else if step == "engine" { model.controller.focusBuilding("engine") }
             else if step == "mine" { model.goMine() }
             // the Department of Reviews; "reviews:pick" with its list of repos open
-            // "reviews:ready": the demo's review waits for Post, opened; "reviews:post" presses it
-            else if step == "reviews:ready" || step == "reviews:post" {
+            // "reviews:ready": the demo's review waits for Post; "reviews:open" also opens its first finding;
+            // "reviews:post" presses Post
+            else if step == "reviews:ready" || step == "reviews:open" || step == "reviews:post" {
                 let id = "acme/shopfront#42"
                 if step == "reviews:post" { model.reviews.post(id) } else {
                     var l = model.reviews.ledger; l[id]?.state = .ready; model.reviews.setLedger(l)
-                    model.debugReviewOpen = true; model.refresh(); model.goReviews()
+                    if step == "reviews:open", let it = l[id] { model.openReviewParts = [it.part("finding 0")] }
+                    model.refresh(); model.goReviews()
                 }
             }
             else if step == "reviews" || step == "reviews:pick" { model.pickingRepos = step == "reviews:pick"; model.goReviews() }

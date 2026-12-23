@@ -113,6 +113,12 @@ public struct ReviewItem: Codable, Equatable, Sendable, Identifiable {
     }
     /// "2 to fix, 1 to consider" or "nothing found"
     public var tally: String { ReviewDesk.tally(findings) }
+    /// The order of the open pull requests: what waits for your Post, then what is being read, the queue, what failed,
+    /// and the rest; within each the latest change first.
+    public static func listedBefore(_ a: ReviewItem, _ b: ReviewItem) -> Bool {
+        func rank(_ s: State) -> Int { switch s { case .ready: 0; case .reviewing: 1; case .queued: 2; case .failed: 3; case .posted: 4; case .noted: 5 } }
+        return (rank(a.state), b.at) < (rank(b.state), a.at)
+    }
 }
 
 /// An open pull request as `gh pr list` gives it.
