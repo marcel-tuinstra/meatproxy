@@ -131,8 +131,9 @@ struct ReviewsTests {
         // nothing the pull request says reaches the prompt itself
         let r = ReviewDesk.request(root: d.path, heartbeat: ReviewSettings().heartbeat, reason: .review(repo: repo, number: 7))
         #expect(!r.prompt.contains("Average the cart") && !r.prompt.contains("Ignore your rules"))
+        // your own CLAUDE.md, settings and hooks stay out of it
         let args = HeartbeatRunner.arguments(r)
-        #expect(args.contains("Read,Grep,Glob") && args.contains("dontAsk") && args.contains("--no-session-persistence") && !args.contains("--settings") && !args.contains("--allowedTools"))
+        #expect(args.contains("--restricted") && args.contains("Read,Grep,Glob") && args.contains("dontAsk") && args.contains("--no-session-persistence") && !args.contains("--settings") && !args.contains("--allowedTools"))
         ReviewDesk.clear(at: d)
         #expect(!fm.fileExists(atPath: d.appendingPathComponent("job").path))
     }
@@ -243,6 +244,11 @@ struct ReviewsTests {
             let (it, fake) = try await run(out, post: true, exit: code)
             #expect(it?.state == .failed && it?.why != nil && fake.posted.isEmpty)
         }
+    }
+
+    @Test func anOlderClaudeCodeSaysSo() {
+        #expect(HeartbeatRunner.tooOld(in: "error: unknown option '--restricted'\n"))
+        #expect(!HeartbeatRunner.tooOld(in: "error: something else") && !HeartbeatRunner.tooOld(in: "the change adds --restricted"))
     }
 
     /// A real one, only when asked for (SF_REVIEW=owner/name#7): reads that pull request with your gh and Claude and

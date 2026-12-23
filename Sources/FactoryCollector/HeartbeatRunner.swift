@@ -25,8 +25,9 @@ public final class HeartbeatRunner: @unchecked Sendable {
         /// the model and effort for this run (D70); nil: the runtime's default
         public var model: String? = nil
         public var effort: String? = nil
-        /// only these built-in tools (Claude Code's --tools, which also ignores the user's and project's settings and
-        /// keeps file tools in the working folder); nil: the project's allowlist decides
+        /// only these built-in tools (Claude Code's --tools), sealed off with --restricted: your own CLAUDE.md, settings,
+        /// hooks and memory stay out of the run, and file tools stay in the working folder. nil: the project's allowlist
+        /// decides
         public var tools: [String]? = nil
         /// at most this much at API prices for the run (--max-budget-usd)
         public var budgetUSD: Double? = nil
@@ -92,7 +93,7 @@ public final class HeartbeatRunner: @unchecked Sendable {
     public static func arguments(_ r: Request) -> [String] {
         let safe = { (s: String?) -> String? in s.flatMap { $0.allSatisfy { $0.isLetter || $0.isNumber || "-._".contains($0) } && !$0.isEmpty ? $0 : nil } }
         let model = safe(r.model), effort = safe(r.effort)
-        let mode = r.tools.map { ["--tools", $0.joined(separator: ","), "--permission-mode", "dontAsk", "--strict-mcp-config"] } ?? ["--permission-mode", "acceptEdits"]
+        let mode = r.tools.map { ["--restricted", "--tools", $0.joined(separator: ","), "--permission-mode", "dontAsk", "--strict-mcp-config"] } ?? ["--permission-mode", "acceptEdits"]
         let output = r.jsonSchema.map { ["--output-format", "json", "--json-schema", $0] } ?? ["--output-format", "text"]
         let budget = r.budgetUSD.map { ["--max-budget-usd", String(format: "%.2f", $0)] } ?? []
         return r.runtime == .claude
@@ -371,6 +372,9 @@ public final class HeartbeatRunner: @unchecked Sendable {
                 "invalid api key", "please log in", "please sign in again", "log in again", "login required"].contains { end.contains($0) }
     }
 
+    /// A Claude Code from before --restricted refuses the whole command line.
+    static func tooOld(in log: String) -> Bool { log.suffix(600).contains("unknown option '--restricted'") }
+
     // MARK: plan limits
 
     var limitsURL: URL { folder.appendingPathComponent("plan-limits.json") }
@@ -521,6 +525,9 @@ public final class HeartbeatRunner: @unchecked Sendable {
                     run.signedOut = true
                     run.detail = "\(heartbeat.runtime.label) is signed out"
                     s.retry = s.retry.map { WakeReason.merged($0, reason) } ?? reason
+                } else if run.outcome == .failed, sealed, Self.tooOld(in: tail) {
+                    // never without the seal: an older Claude Code that does not know it reads nothing at all
+                    run.detail = "this Claude Code is too old: run claude update"
                 }
             }
             // a dig's answer becomes proposals (checked by Meatproxy) and a line in the mine's ledger

@@ -179,7 +179,7 @@ struct MineTests {
     @Test func aDigReadsOnlyAndAnswersInJSON() {
         var r = HeartbeatRunner.Request(runtime: .claude, prompt: "P", maxTurns: 30, settings: nil, model: "sonnet", effort: "medium")
         r.tools = ["Read"]; r.budgetUSD = 5; r.jsonSchema = "{}"; r.persist = false
-        #expect(HeartbeatRunner.arguments(r) == ["-p", "P", "--tools", "Read", "--permission-mode", "dontAsk", "--strict-mcp-config",
+        #expect(HeartbeatRunner.arguments(r) == ["-p", "P", "--restricted", "--tools", "Read", "--permission-mode", "dontAsk", "--strict-mcp-config",
                                                  "--output-format", "json", "--json-schema", "{}", "--max-turns", "30", "--max-budget-usd", "5.00",
                                                  "--no-session-persistence", "--model", "sonnet", "--effort", "medium"])
         // a CEO's run is as before
