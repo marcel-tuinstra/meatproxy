@@ -38,7 +38,7 @@ step is one of:
   camera on a tile), `motion:off` (as with Reduce motion), `apart:<tower>`, `mark:<k>`, `life:demo`, `leave:<project id>` (a floor leaves its
   tower), `devops:<server>` (the DevOps agent at work at that server's rack; `devops:off` ends it),
   `reviews` (the Department of Reviews), `reviews:pick` (its list of repos), `reviews:ready` (a review that waits for
-  Post, opened; `reviews:post` presses it).
+  Post; `reviews:open` also opens its first finding, `reviews:post` presses Post).
 - **The review rules:** `settingspage:rules`, or `settingspage:rules:<repo>#<rule id>` for one repo, one rule, or both
   (`#` alone is the form for a new one).
 - **Settings that change every screen:** `text:larger` (Text size Larger), `keys:off` (single-key shortcuts off).

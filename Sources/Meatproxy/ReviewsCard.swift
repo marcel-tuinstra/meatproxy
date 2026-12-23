@@ -21,10 +21,8 @@ struct ReviewsCard: View {
                     Spacer(minLength: 0)
                     if center.reviewing != nil { Tag("Reading", tone: .work, icon: "dot") } else if !s.enabled { Tag("Off") }
                 }
+                posting(s)
                 Text(status(s)).font(.s13).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
-                Text(s.post ? "Each new pull request there, and each push to one, is read by Claude. What it finds goes on the pull request from your account, signed as written by an AI. It never approves or merges."
-                            : "Each new pull request there, and each push to one, is read by Claude. The review waits here until you press Post.")
-                    .font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Button { model.pickingRepos.toggle() } label: { SpelLabel(model.pickingRepos ? "Done" : s.repos.isEmpty ? "Choose repos" : "Repos", icon: model.pickingRepos ? "check" : "branch") }
                         .buttonStyle(SpelButtonStyle(kind: .secondary, size: .s))
@@ -47,7 +45,7 @@ struct ReviewsCard: View {
                 if open.isEmpty {
                     Text(center.checkedAt == nil ? "Looking on GitHub…" : "None now. A new one shows here within five minutes.").font(.s13).foregroundStyle(Color.muted)
                 } else {
-                    VStack(alignment: .leading, spacing: 8) { ForEach(open.sorted(by: Self.order)) { ReviewRow(item: $0) } }
+                    VStack(alignment: .leading, spacing: 8) { ForEach(open.sorted(by: ReviewItem.listedBefore)) { ReviewRow(item: $0) } }
                 }
                 let past = center.ledger.items.filter(\.closed).sorted { $0.at > $1.at }.prefix(5)
                 if !past.isEmpty {
@@ -72,20 +70,29 @@ struct ReviewsCard: View {
         if !un.isEmpty { parts.append("GitHub gave nothing for \(un.joined(separator: ", "))") }
         return parts.joined(separator: " · ")
     }
-    /// what is being read, then what waits for you, the queue, and the rest by its last change
-    static func order(_ a: ReviewItem, _ b: ReviewItem) -> Bool {
-        func rank(_ s: ReviewItem.State) -> Int { switch s { case .reviewing: 0; case .ready: 1; case .queued: 2; case .failed: 3; case .posted: 4; case .noted: 5 } }
-        return (rank(a.state), b.at) < (rank(b.state), a.at)
+    /// What happens with a finished review, as a label; the sentences behind it are one press away.
+    @ViewBuilder private func posting(_ s: ReviewSettings) -> some View {
+        let label = s.post ? "Posts by itself" : "Waits for Post"
+        let why = s.post ? "Each new pull request there, and each push to one, is read by Claude. What it finds goes on the pull request from your account, signed as written by an AI. It never approves or merges."
+                         : "Each new pull request there, and each push to one, is read by Claude. The review waits here until you press Post."
+        let shown = model.openReviewParts.contains("posting")
+        Button { model.toggleReviewPart("posting") } label: {
+            HStack(spacing: 6) { Tag(label); PixelIcon("help", color: .muted, size: 9) }.frame(minHeight: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(CardPressStyle()).help(why)
+        .accessibilityLabel(label).accessibilityHint(why).accessibilityValue(shown ? "expanded" : "collapsed")
+        if shown { Text(why).font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true) }
     }
 }
 
-/// A pull request: how far it is, and, opened, what the reviewer found.
+/// A pull request: how far it is, how much the reviewer found, and one line per finding that opens.
 private struct ReviewRow: View {
     @EnvironmentObject private var model: AppModel
     let item: ReviewItem
-    @State private var open = false
     var body: some View {
         let busy = model.reviews.busy.contains(item.id)
+        // one that waits for your Post shows its findings; the others when you ask
+        let waits = item.state == .ready && !item.closed, shown = item.rounds > 0 && (waits || isOpen("found"))
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 Text(item.title.isEmpty ? item.short : item.title).font(.s13m).foregroundStyle(Color.inkText).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -94,20 +101,25 @@ private struct ReviewRow: View {
             }
             .accessibilityElement(children: .combine)
             Text(line).font(.s12).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true).padding(.top, -4)
-            if open, item.rounds > 0 { found }
+            if item.rounds > 0 { counts }
             HStack(spacing: 8) {
                 if item.state == .ready {
                     Button { model.reviews.post(item.id) } label: { SpelLabel(busy ? "Posting" : "Post", icon: "send", onYellow: true) }
                         .buttonStyle(SpelButtonStyle(kind: .primary, size: .s)).disabled(busy).help("Puts this review on the pull request, from your account")
+                        .accessibilityLabel("\(busy ? "Posting" : "Post") the review of \(item.short)")
                     Button { model.reviews.discard(item.id) } label: { SpelLabel("Discard") }.buttonStyle(SpelButtonStyle(kind: .secondary, size: .s)).disabled(busy)
+                        .accessibilityLabel("Discard the review of \(item.short)")
                 } else if !item.closed, item.state == .noted || item.state == .failed || (item.state == .queued && !item.asked) {
                     Button { model.reviewNow(item) } label: { SpelLabel(item.state == .queued ? "Now" : "Review", icon: "play") }
                         .buttonStyle(SpelButtonStyle(kind: .secondary, size: .s)).help("At most \(ProjectCost.format(model.projectSettings.reviews.budgetUSD)) at API prices")
+                        .accessibilityLabel("Review \(item.short) now")
                 } else if item.state == .reviewing, busy {
                     Button { model.reviews.stop() } label: { SpelLabel("Stop") }.buttonStyle(SpelButtonStyle(kind: .secondary, size: .s))
+                        .accessibilityLabel("Stop reading \(item.short)")
                 }
-                if item.rounds > 0 {
-                    Button { open.toggle() } label: { SpelLabel(open ? "Hide" : item.state == .ready ? "Read" : "What it found", icon: open ? "chevd" : "chev") }.buttonStyle(SpelButtonStyle(kind: .secondary, size: .s))
+                if item.rounds > 0, !waits {
+                    Button { toggle("found") } label: { SpelLabel(shown ? "Hide" : "What it found", icon: shown ? "chevd" : "chev") }.buttonStyle(SpelButtonStyle(kind: .secondary, size: .s))
+                        .accessibilityLabel(shown ? "Hide what was found on \(item.short)" : "What was found on \(item.short)")
                 }
                 Spacer(minLength: 0)
                 if let u = URL(string: item.reviewURL ?? item.url), u.scheme == "https", u.host == "github.com" {
@@ -115,19 +127,31 @@ private struct ReviewRow: View {
                         .buttonStyle(SpelButtonStyle(kind: .secondary, size: .s, square: true)).help("On GitHub: \(u.absoluteString)").accessibilityLabel("Open \(item.short) on GitHub")
                 }
             }
+            if shown { found }
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading).spelWell(pad: 0)
-        .onAppear { if model.debugReviewOpen, item.findings.contains(where: \.isMust) { open = true } }
     }
+
+    private func isOpen(_ part: String) -> Bool { model.openReviewParts.contains(item.part(part)) }
+    private func toggle(_ part: String) { model.toggleReviewPart(item.part(part)) }
 
     private var line: String {
         var p = [item.short]
         if !item.author.isEmpty { p.append(item.author) }
-        if item.rounds > 0 { p.append(item.tally) }
         if item.rounds > 1 { p.append("round \(item.rounds)") }
         if let c = item.costUSD { p.append(ProjectCost.format(c)) }
         if let w = item.why { p.append(w) } else { p.append(item.at.ago) }
         return p.joined(separator: " · ")
+    }
+    /// How much was found, at a glance: a triangle for what to fix, a ring for what to consider, a check for nothing.
+    private var counts: some View {
+        let must = item.findings.filter(\.isMust).count, should = item.findings.count - must
+        return HStack(spacing: 6) {
+            if must > 0 { Tag("\(must)", tone: .warn).help("\(must) to fix") }
+            if should > 0 { Tag("\(should)", icon: "ring").help("\(should) to consider") }
+            if item.findings.isEmpty { Tag("Nothing found", tone: .done, icon: "check") }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(item.tally)
     }
     @ViewBuilder private func tag(_ busy: Bool) -> some View {
         switch item.state {
@@ -140,19 +164,61 @@ private struct ReviewRow: View {
         }
     }
     private var found: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let s = item.summary, !s.isEmpty { Text(s).font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
-            ForEach(Array(item.findings.enumerated()), id: \.offset) { _, f in
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .top, spacing: 6) {
-                        PixelIcon(f.isMust ? "warn" : "eye", color: f.isMust ? .warn : .muted, size: 9).padding(.top, 4)
-                        Text(f.title).font(.s13m).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true)
-                    }
-                    Text(f.file + (f.line > 0 ? ":\(f.line)" : "") + (f.rule.map { " · \($0)" } ?? "")).font(.mono).foregroundStyle(Color.muted).lineLimit(1).truncationMode(.middle).help(f.file)
-                    Text(f.body).font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                }
-                .accessibilityElement(children: .combine).accessibilityLabel((f.isMust ? "To fix: " : "To consider: ") + f.title + ". " + f.body)
+        let rules = model.reviewRules.rules(.repo(item.repo)).map(\.rule)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(item.findings.enumerated()), id: \.offset) { k, f in
+                finding(f, k, category: rules.first { $0.id == f.rule }?.category?.title)
             }
+            if let s = item.summary, !s.isEmpty {
+                Divider().overlay(Color.divider)
+                opener("about", label: "About \(item.short)") {
+                    Text("About this change").font(.s13).foregroundStyle(Color.muted)
+                    Spacer(minLength: 4)
+                }
+                if isOpen("about") {
+                    Text(s).font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.bottom, 4)
+                }
+            }
+        }
+    }
+    /// A line that opens what is under it.
+    private func opener<Row: View>(_ part: String, label: String, @ViewBuilder row: () -> Row) -> some View {
+        let shown = isOpen(part)
+        return Button { toggle(part) } label: {
+            HStack(alignment: .top, spacing: 6) {
+                row()
+                PixelIcon(shown ? "chevd" : "chev", color: .muted, size: 9).padding(.top, 4)
+            }
+            .padding(.vertical, 6).contentShape(Rectangle())
+        }
+        .buttonStyle(CardPressStyle()).accessibilityLabel(label).accessibilityValue(shown ? "expanded" : "collapsed")
+    }
+    /// One finding: its weight, title and rule's category; opened, where it is, what is wrong and the rule.
+    @ViewBuilder private func finding(_ f: ReviewFinding, _ k: Int, category: String?) -> some View {
+        let name = (f.file as NSString).lastPathComponent, line = f.line > 0 ? ":\(f.line)" : ""
+        let spoken = [(f.isMust ? "To fix: " : "To consider: ") + f.title, name + (f.line > 0 ? ", line \(f.line)" : ""),
+                      category, f.rule.map { "rule \($0)" }].compactMap { $0 }.joined(separator: ". ")
+        Divider().overlay(Color.divider)
+        opener("finding \(k)", label: spoken) {
+            PixelIcon(f.isMust ? "warn" : "ring", color: f.isMust ? .warn : .muted, size: 9).padding(.top, 4)
+            Text(f.title).font(.s13m).foregroundStyle(Color.inkText).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            if let category { Eyebrow(category).padding(.top, 2) }
+        }
+        .help(f.body)
+        if isOpen("finding \(k)") {
+            let full = isOpen("path \(k)")
+            VStack(alignment: .leading, spacing: 4) {
+                Button { toggle("path \(k)") } label: {
+                    Text((full ? f.file : name) + line).font(.mono).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true).frame(minHeight: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(CardPressStyle()).help(f.file + line)
+                .accessibilityLabel(full ? "Path \(f.file). Show the file name only" : "File \(name). Show the full path")
+                Text(f.body).font(.s13).foregroundStyle(Color.inkText).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                Text((f.isMust ? "To fix" : "To consider") + (f.rule.map { " · \($0)" } ?? "")).font(.mono12).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.leading, 15).padding(.bottom, 8)
         }
     }
 }
@@ -256,7 +322,13 @@ extension ReviewSettingsCard {
     }
 }
 
+extension ReviewItem {
+    /// The name of a part you can open on its card. A new round starts closed again.
+    func part(_ name: String) -> String { "\(id) \(rounds) \(name)" }
+}
+
 extension AppModel {
+    func toggleReviewPart(_ part: String) { openReviewParts.formSymmetricDifference([part]) }
     func goReviews() { settingsOpen = false; controller.openReviews() }
     func setReviews(_ change: (inout ReviewSettings) -> Void) { changeProjects { change(&$0.reviews) }; tickReviews() }
     func watchRepo(_ name: String, _ on: Bool) {
