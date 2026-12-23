@@ -138,6 +138,30 @@ struct ReviewsTests {
         #expect(!fm.fileExists(atPath: d.appendingPathComponent("job").path))
     }
 
+    /// Claude Code's file tools reach all of the working folder. The ledger knows every repo you chose, so a pull request
+    /// that asks for it must find nothing: the run works in the job's folder, and that holds this job only.
+    @Test func theReviewerWorksWhereNoLedgerIs() throws {
+        let d = try desk(), f = Fake(), seen = d.deletingLastPathComponent().appendingPathComponent("seen.txt")
+        var other = ReviewItem(repo: "acme/private", number: 3, title: "Elsewhere", head: Self.b, state: .posted, at: t0)
+        other.summary = "OTHER-REPO"
+        var ledger = ReviewLedger(); ledger.items = [other]; try ledger.save(d)
+        // a second round, so the job has everything a job can have
+        var item = ReviewItem(repo: repo, number: 7, title: "t", head: Self.a, state: .queued, at: t0)
+        item.rounds = 1; item.reviewedHead = Self.b; item.summary = "Earlier."
+        try ReviewDesk.prepare(item, at: d, tool: f.tool)
+        let runner = HeartbeatRunner(folder: d.deletingLastPathComponent().appendingPathComponent("heartbeats"),
+                                     resolve: { _ in .init(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "{ pwd -P; ls -A; grep -rl OTHER-REPO . ; } > '\(seen.path)'"]) })
+        #expect(runner.start(root: d.path, name: "", heartbeat: ReviewSettings().heartbeat, reason: .review(repo: repo, number: 7)))
+        runner.wait(d.path)
+        let lines = try String(contentsOf: seen, encoding: .utf8).split(separator: "\n").map(String.init)
+        #expect(lines.first?.hasSuffix("/Meatproxy/reviews/job") == true)
+        #expect(Set(lines.dropFirst()) == ["pr.md", "diff.patch", "repo", "earlier.md"])
+        #expect(FileManager.default.fileExists(atPath: d.appendingPathComponent("ledger.json").path))
+        // the files the prompt names are there under those names
+        let prompt = ReviewDesk.prompt(round: 2)
+        #expect(!prompt.contains("job/") && ["pr.md", "diff.patch", "repo/", "earlier.md"].allSatisfy(prompt.contains))
+    }
+
     @Test func aPushDuringPreparingStopsIt() throws {
         let d = try desk(), f = Fake(); f.head = Self.b
         #expect(throws: ReviewDesk.Failure("it got a new push just now")) {
@@ -158,7 +182,7 @@ struct ReviewsTests {
         try Self.diff.write(to: d.appendingPathComponent("job/diff.patch"), atomically: true, encoding: .utf8)
         try JSONEncoder().encode(ReviewDesk.Job(repo: repo, number: 7, head: Self.a, round: 1)).write(to: d.appendingPathComponent("job.json"))
         let out = Self.answer([["file": "src/cart.js", "line": 99, "severity": "should", "title": "Tell @sam", "body": "See https://evil.example ![x](http://e/p.png) <img src=x> key sk-ant-abcdefghijklmnopqrstuvwxyz0123"],
-                               ["file": "job/repo/src/cart.js", "line": 12, "severity": "must", "title": "Zero", "body": "b"],
+                               ["file": "repo/src/cart.js", "line": 12, "severity": "must", "title": "Zero", "body": "b"],
                                ["file": "/etc/passwd", "line": 1, "severity": "must", "title": "Elsewhere", "body": "b"]])
         let r = try #require(ReviewDesk.harvest(at: d, output: Data(out.utf8)))
         #expect(r.review.findings.map(\.line) == [12, 0] && r.review.findings[0].isMust && r.dropped.count == 1)

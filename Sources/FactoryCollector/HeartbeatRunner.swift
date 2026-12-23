@@ -479,7 +479,8 @@ public final class HeartbeatRunner: @unchecked Sendable {
         let p = Process()
         p.executableURL = launch.executable
         p.arguments = launch.arguments
-        p.currentDirectoryURL = directory(root)
+        // a reviewer works in its job's folder, not in the department's: the file tools reach all of the working folder
+        p.currentDirectoryURL = directory(desk ? ReviewDesk.jobFolder(URL(fileURLWithPath: root)).path : root)
         var env = UserEnvironment.withSSHAgent()
         // a CEO is its own session: nothing of a Claude Code session the app may have been started from leaks in
         for k in env.keys where k.hasPrefix("CLAUDE") || k == "ANTHROPIC_BASE_URL" { env[k] = nil }
